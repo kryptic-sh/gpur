@@ -402,20 +402,24 @@ mod tests {
     }
 
     /// Every adapter's PCIe link resolves through its display interface and
-    /// runs within its own maximum. Skips adapters with no node, which on a
-    /// hosted runner is all of them; under `GPUR_REQUIRE_WINDOWS_TELEMETRY`
-    /// every adapter must resolve with a full link.
+    /// runs within its own maximum. On a hosted runner DXGI lists only the
+    /// filtered Basic Render adapter, so only `pcie::nodes` runs and nothing is
+    /// compared. Under `GPUR_REQUIRE_WINDOWS_TELEMETRY` every adapter must
+    /// resolve to a node, and every discrete one must report a full link; an
+    /// integrated adapter may have no PCIe link to report.
     #[test]
     fn live_pcie_link_is_within_its_maximum() {
         let required = std::env::var_os("GPUR_REQUIRE_WINDOWS_TELEMETRY").is_some();
         let nodes = pcie::nodes();
+        let mut checked = 0;
         for a in enum_adapters() {
             let Some((_, node)) = nodes.iter().find(|(luid, _)| *luid == a.luid) else {
                 assert!(!required, "{}: no PCI device node", a.name);
                 continue;
             };
+            checked += 1;
             let ((gen_now, lanes_now), (gen_max, lanes_max)) = (node.current(), node.max());
-            if required {
+            if required && !a.integrated {
                 assert!(
                     gen_now.is_some()
                         && lanes_now.is_some()
@@ -433,6 +437,7 @@ mod tests {
                 assert!(now <= max, "{}: x{now} above x{max}", a.name);
             }
         }
+        assert!(!required || checked > 0, "no adapter to check");
     }
 
     #[test]

@@ -226,8 +226,8 @@ Planned depth: Apple temperature/power (SMC/IOReport) and Windows AMD ADLX
 ## Current limitations
 
 - **Windows vendor exclusion is per vendor, not per adapter.** pdh drops every
-  adapter whose PCI vendor a vendor backend claimed, because DXGI's LUID and
-  NVML's UUID/BDF do not map to each other. So a card DXGI enumerates that its
+  adapter whose PCI vendor a vendor backend claimed, because nothing matches
+  DXGI's LUID against NVML's UUID/BDF yet. So a card DXGI enumerates that its
   own vendor's backend does not report — an NVIDIA card nvml refuses while nvml
   itself still initializes — is hidden rather than listed twice.
 - **Digit keys cover GPUs 0-9 only.** `--mock` accepts up to 16 and real rigs

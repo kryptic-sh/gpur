@@ -26,8 +26,9 @@ use windows::core::{GUID, PCWSTR};
 const DISPLAY_ADAPTER: GUID = GUID::from_u128(0x1ca05180_a699_450a_9a0c_de4fbe3ddd89);
 
 /// The `DEVPKEY_PciDevice_*` property set (`pciprop.h`). The `windows` crate
-/// has these keys only in its WiFi module. Speeds are the link status
-/// register's speed code, which is the PCIe generation; widths are lanes.
+/// has these keys only in its WiFi module. Speeds use the PCIe speed encoding
+/// (`DevProp_PciExpressDevice_LinkSpeed_*`: 1 = 2.5 GT/s, 2 = 5 GT/s, …),
+/// which is the generation; widths are lanes.
 const PCI_DEVICE: GUID = GUID::from_u128(0x3ab22e31_8264_4b4e_9af5_a8d2d8e33e62);
 const CURRENT_LINK_SPEED: DEVPROPKEY = DEVPROPKEY {
     fmtid: PCI_DEVICE,

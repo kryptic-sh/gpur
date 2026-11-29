@@ -137,9 +137,6 @@ Phase 02 of `docs/plan/` shipped as `src/backend/windows/pcie.rs`. What it left:
   paths from `GUID_DEVINTERFACE_DISPLAY_ADAPTER` and accepts those from
   `GUID_DISPLAY_DEVICE_ARRIVAL`, which lists the same devices plus Basic Render;
   seen on the development machine, and the reason `pcie.rs` uses the latter.
-- **Unblocks backlog item 1.** The LUID-to-device-node mapping is what
-  per-adapter vendor exclusion needed; `DEVPKEY_Device_LocationInfo` on the node
-  gives the bus/device/function to match against NVML. Not done.
 - **A manually dispatched CI run on a branch named with a slash fails every
   release `Build` job** in its Package step: the archive name is built from
   `GITHUB_REF_NAME`, so `wip/windows-telemetry` became a path and `tar` failed.
@@ -174,18 +171,18 @@ probe time which PCI vendors the vendor backends claimed, and drops those
 adapters. An NVIDIA + Intel Windows laptop lists both cards, each once.
 
 What remains is the granularity of the match. DXGI gives an adapter LUID (plus
-`VendorId`/`DeviceId`); NVML gives a UUID or PCI BDF. `DXGI_ADAPTER_DESC1`
-carries no bus/device/function, so nothing links a specific adapter to a
-specific NVML device without SetupAPI or WMI to resolve LUID → BDF. The filter
-therefore works at vendor granularity, and an adapter DXGI enumerates that its
-own vendor's backend does not report is hidden rather than duplicated — the
-choice being deliberate, since a card listed twice under two backends is the
-worse bug.
+`VendorId`/`DeviceId`); NVML gives a UUID or PCI BDF. The filter works at vendor
+granularity, so an adapter DXGI enumerates that its own vendor's backend does
+not report is hidden rather than duplicated — the choice being deliberate, since
+a card listed twice under two backends is the worse bug.
 
-**Fix, if it ever matters:** resolve LUID → PCI BDF via SetupAPI
-(`SPDRP_LOCATION_INFORMATION`) or `Win32_PnPEntity`, and match that against
-`Device::pci_info().bus_id`, falling back to the vendor filter when either side
-declines. Not worth the dependency until someone hits the blind spot.
+**Fix, if it ever matters:** the LUID → device node half now exists with no new
+dependency: `src/backend/windows/pcie.rs::nodes` resolves each adapter's node
+through cfgmgr32 and D3DKMT. What is left is reading the node's
+`DEVPKEY_Device_LocationInfo` ("PCI bus 3, device 0, function 0" on the
+development machine) or `DEVPKEY_Device_BusNumber`, matching it against
+`Device::pci_info().bus_id`, and doing that before `retain_unclaimed` runs,
+falling back to the vendor filter when either side declines.
 
 Unverifiable without Windows hardware: only `retain_unclaimed` and the
 composition wiring are covered by unit tests. That DXGI's `VendorId` matches

@@ -125,8 +125,8 @@ pub fn telemetry(adapter: Option<AdapterPerf>, nodes: &[NodePerf]) -> Telemetry 
 }
 
 /// A PCIe generation, or None outside the ones the spec defines. Windows'
-/// `DEVPKEY_PciDevice_*LinkSpeed` is the link status register's speed code,
-/// which is the generation number itself.
+/// `DEVPKEY_PciDevice_*LinkSpeed` uses the PCIe speed encoding (1 = 2.5 GT/s,
+/// 2 = 5 GT/s, …), which is the generation number itself.
 pub fn pcie_gen(code: u32) -> Option<u8> {
     u8::try_from(code).ok().filter(|g| (1..=7).contains(g))
 }
