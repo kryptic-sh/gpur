@@ -38,6 +38,21 @@ impl Drop for Sandbox {
     }
 }
 
+/// The test defaults plus `extra_args`. Each default is omitted when the caller
+/// passes its own, because clap rejects a repeated flag rather than letting the
+/// last one win.
+fn default_args<'a>(extra_args: &[&'a str]) -> Vec<&'a str> {
+    let mut args = vec!["--no-splash"];
+    if !extra_args.contains(&"--mock") {
+        args.push("--mock");
+    }
+    if !extra_args.contains(&"--tick-ms") {
+        args.extend(["--tick-ms", "100"]);
+    }
+    args.extend_from_slice(extra_args);
+    args
+}
+
 pub(super) struct Tui {
     pub(super) parser: vt1k::Parser,
     rx: mpsc::Receiver<Result<Vec<u8>, String>>,
@@ -58,17 +73,18 @@ impl Tui {
     }
 
     pub(super) fn spawn_with_env(extra_args: &[&str], env: &[(&str, Option<&str>)]) -> Self {
-        // Defaults, omitted when the caller passes its own — clap rejects a
-        // repeated flag rather than letting the last one win.
-        let mut args = vec!["--no-splash"];
-        if !extra_args.contains(&"--mock") {
-            args.push("--mock");
-        }
-        if !extra_args.contains(&"--tick-ms") {
-            args.extend(["--tick-ms", "100"]);
-        }
-        args.extend_from_slice(extra_args);
-        Self::spawn_in(&args, env, Sandbox::new())
+        Self::spawn_in(&default_args(extra_args), env, Sandbox::new())
+    }
+
+    /// `spawn_with_env` with `transparent = false` in the sandbox's
+    /// `config.toml`, for tests that need the theme's background painted on
+    /// the page. No CLI flag sets it.
+    pub(super) fn spawn_painted(extra_args: &[&str], env: &[(&str, Option<&str>)]) -> Self {
+        let home = Sandbox::new();
+        let dir = home.0.join("gpur");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("config.toml"), "transparent = false\n").unwrap();
+        Self::spawn_in(&default_args(extra_args), env, home)
     }
 
     /// Full control over the command line and the sandbox — for tests that

@@ -73,12 +73,41 @@ fn the_default_graph_style_draws_braille_dots() {
     assert!(t.wait_exit().success());
 }
 
+/// With no config the page is left to the terminal. The probe is the card's
+/// border corner, which has no background of its own and so carries the page
+/// colour; `transparent = false` is the control that proves it can see a
+/// painted page at all.
+#[test]
+fn the_default_page_background_is_the_terminals() {
+    let card_bg = |t: &mut Tui| {
+        t.wait_for("cards", |s| s.contains("Mock GPU 0"));
+        let y = row_y(t, "0·Mock GPU 0");
+        let bg = t.parser.screen().cell(y, 0).unwrap().bgcolor();
+        t.send("q");
+        assert!(t.wait_exit().success());
+        bg
+    };
+    let default = card_bg(&mut Tui::spawn(&[]));
+    assert_eq!(
+        default,
+        vt1k::Color::Default,
+        "the default painted the page"
+    );
+    let painted = card_bg(&mut Tui::spawn_painted(&[], &[]));
+    assert_ne!(
+        painted,
+        vt1k::Color::Default,
+        "transparent = false left the page unpainted"
+    );
+}
+
 /// `--graphs block` must reach `draw_waveform_cells`' block arm — including
 /// the fg/bg swap it draws the down-growing half with, which is where the
 /// colour-quantization bug lived.
 #[test]
 fn block_graphs_draw_eighth_blocks_and_swap_colours_below_the_midline() {
-    let mut t = Tui::spawn(&["--graphs", "block"]);
+    // The swap needs a painted page, which only `transparent = false` gives.
+    let mut t = Tui::spawn_painted(&["--graphs", "block"], &[]);
     let rows = waveform_rows(&mut t);
     let glyphs = waveform_glyphs(&t, rows);
     assert!(
@@ -316,7 +345,8 @@ fn term_dumb_renders_the_dashboard_in_mono() {
 /// `COLORTERM=truecolor`.
 #[test]
 fn without_colorterm_the_app_quantizes_to_the_256_colour_palette() {
-    let mut t = Tui::spawn_with_env(&[], &[("COLORTERM", None)]);
+    // The background half of this check needs a painted page.
+    let mut t = Tui::spawn_painted(&[], &[("COLORTERM", None)]);
     t.wait_for("cards", |s| s.contains("Mock GPU 0"));
     t.wait_for("meters", |s| meter_line(s, "GPU ", "■·").is_some());
     #[cfg(windows)]

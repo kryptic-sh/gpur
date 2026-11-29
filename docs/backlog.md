@@ -58,9 +58,19 @@ whose inputs changed, judged from the PR's changed files. Not started.
   `main.rs` applies it by overwriting `UiTheme::bg` after `theme::load`. Fine
   while `main` is the only caller; if a second path ever builds a theme, fold
   the option into `theme::load` instead of copying the overwrite.
+- `transparent` defaults to `true` since the release after 0.13.7, so what
+  follows applies to every user, not just those who opted in.
 - Not verified on a real transparent terminal by us; the contributor's PR
   screenshots are the only visual check. The block waveform fallback is covered
   by `a_transparent_block_graph_does_not_invert_its_bottom_half`.
+- Light-background terminals: the built-in theme's foreground (`text`,
+  `#cdd6f4`) is meant for its own dark `base`, and the unpainted default puts it
+  on whatever the terminal has. Documented in the README and changelog rather
+  than fixed. Considered: leaving `fg` to the terminal too under `transparent`
+  (keeps plain text legible on any background, but changes the look for the
+  existing opt-in users and leaves the accent colours tuned for dark); or
+  detecting the terminal background with an OSC 11 query. Neither done;
+  unverified on a light terminal.
 - `cargo doc --no-deps` warns about an unresolved intra-doc link to
   `GpuProcess::gpu_mem_bytes`. Pre-existing, unrelated to this change, not
   fixed.

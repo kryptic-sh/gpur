@@ -8,6 +8,19 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Changed
+
+- **gpur uses the terminal's background by default.** `transparent` now defaults
+  to `true`, so the page is left unpainted and the terminal's own background
+  color, transparency or wallpaper shows through. Set `transparent = false` in
+  `config.toml` to paint the theme's background as before. A theme file's
+  `background`, from `config.toml` or `--theme`, only takes effect with
+  `transparent = false`. Two things follow from an unpainted page: the built-in
+  theme's light text is meant for a dark background, so a light-background
+  terminal wants `transparent = false` or a light theme; and `graphs = "block"`
+  draws its lower half with three levels instead of eight, as it already did
+  under `NO_COLOR`, since its colour swap needs a painted background.
+
 ### Fixed
 
 - **The Homebrew formula loads on Homebrew 7.** Homebrew now loads every formula

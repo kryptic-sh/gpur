@@ -19,7 +19,8 @@ pub struct GpurConfig {
     /// Show the process list under the GPU cards. Default true.
     pub show_processes: bool,
     /// Leave the page background unpainted, so the terminal's own background
-    /// (transparency, blur, wallpaper) shows through.
+    /// (transparency, blur, wallpaper) shows through. Default true; false
+    /// paints the theme's background.
     pub transparent: bool,
 }
 
@@ -31,7 +32,7 @@ impl Default for GpurConfig {
             history_len: 300,
             graphs: "braille".into(),
             show_processes: true,
-            transparent: false,
+            transparent: true,
         }
     }
 }

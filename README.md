@@ -101,9 +101,11 @@ history_len = 300
 graphs = "braille"
 # hjkl-theme TOML; omit for the built-in theme
 theme = "/path/to/theme.toml"
-# don't paint the page background: let the terminal's own background
-# (transparency, blur, wallpaper) show through
-transparent = false
+# leave the page background to the terminal, so its own color,
+# transparency, blur or wallpaper shows through; false paints the
+# theme's background instead (the built-in theme's text is meant for a
+# dark background, so a light terminal wants false or a light theme)
+transparent = true
 # show the process list below the GPU cards; false gives the cards the
 # full height, disables the process-pane keys and skips collecting the
 # table (a --log recording still gets it; --once/--json ignore this)
