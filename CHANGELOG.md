@@ -8,6 +8,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.13.8] - 2026-11-30
+
 ### Added
 
 - **Temperature, fan, clocks and voltage for AMD and Intel cards on Windows.**
@@ -18,7 +20,8 @@ and this project adheres to
   publish stays empty. A stopped fan reads 0 RPM on a card that reports a top
   fan speed, and a clock-gated engine 0 MHz when it reports a top clock; without
   those maxima a zero reads as unknown, so an iGPU shows no fan at all. NVIDIA
-  cards keep coming from NVML.
+  cards keep coming from NVML. Verified on AMD hardware; Intel drivers have not
+  been run through this path.
 - **Power and hotspot and memory temperatures for AMD cards on Windows.** Where
   the Adrenalin driver ships AMD's ADLX library (`amdadlx64.dll`, loaded at
   runtime), `power_w`, `temp_junction_c` and `temp_mem_c` now come from it,
@@ -51,8 +54,8 @@ and this project adheres to
 
 ### Fixed
 
-- **An Intel iGPU no longer reports a PCIe link width of 0 or 255.** On a
-  root-complex iGPU the kernel publishes its "reserved" and "unknown" width
+- **An Intel iGPU on Linux no longer reports a PCIe link width of 0 or 255.** On
+  a root-complex iGPU the kernel publishes its "reserved" and "unknown" width
   values (0 and 255) beside an `Unknown` speed, and `--json` passed them through
   as `pcie_width` and `pcie_max_width`. Widths outside 1 to 32 lanes now read as
   absent, like the speed beside them.
@@ -1086,7 +1089,8 @@ whose "Settled by review" section records what was checked and still holds.
 - CI (`ci.yml`) with lint/test/smoke across Linux/macOS/Windows and tag-driven
   release workflow (`release.yml`).
 
-[Unreleased]: https://github.com/kryptic-sh/gpur/compare/v0.13.7...HEAD
+[Unreleased]: https://github.com/kryptic-sh/gpur/compare/v0.13.8...HEAD
+[0.13.8]: https://github.com/kryptic-sh/gpur/compare/v0.13.7...v0.13.8
 [0.13.7]: https://github.com/kryptic-sh/gpur/compare/v0.13.6...v0.13.7
 [0.13.6]: https://github.com/kryptic-sh/gpur/compare/v0.13.5...v0.13.6
 [0.13.5]: https://github.com/kryptic-sh/gpur/compare/v0.13.4...v0.13.5
