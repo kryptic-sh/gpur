@@ -42,6 +42,13 @@ whose inputs changed, judged from the PR's changed files. Not started.
   and any release job's `needs` must tolerate it; one summary job to require is
   the usual answer.
 
+## Dependencies
+
+- **Major versions waiting** (seen by `cargo update --verbose` at the 0.13.8
+  cut, 2026-11-30): the hjkl-\* crates 0.40 → 0.46, `nvml-wrapper` 0.12 → 0.13,
+  `sysinfo` 0.39 → 0.40, and the dev-dependency `vt1k` 0.1 → 0.2. Each is its
+  own change with its own CI run; none was attempted.
+
 ## CI
 
 - **Add a cargo-audit job to CI.** (2026-11-28.) The owner wants every
@@ -78,9 +85,6 @@ whose inputs changed, judged from the PR's changed files. Not started.
 - `cargo doc --no-deps` warns about an unresolved intra-doc link to
   `GpuProcess::gpu_mem_bytes`. Pre-existing, unrelated to this change, not
   fixed.
-- `Cargo.lock` is behind the registry: `cargo generate-lockfile` on 2026-10-14
-  re-resolved dozens of crates (and added `cc`). The 0.13.5 bump kept the lock
-  as CI tested it; a dependency refresh should be its own change with a CI run.
 
 ## Windows kernel telemetry follow-up — 2026-11-30
 
