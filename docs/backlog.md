@@ -69,14 +69,50 @@ whose inputs changed, judged from the PR's changed files. Not started.
   than fixed. Considered: leaving `fg` to the terminal too under `transparent`
   (keeps plain text legible on any background, but changes the look for the
   existing opt-in users and leaves the accent colours tuned for dark); or
-  detecting the terminal background with an OSC 11 query. Neither done;
-  unverified on a light terminal.
+  detecting the terminal background with an OSC 11 query. Neither done. Measured
+  on Linux (tmux forced to `#ffffff`/`#000000`, WCAG contrast against white):
+  the primary values in `text` (`#cdd6f4`) are 1.45:1, `yellow` (`#f9e2af`,
+  "perf P8", "(max …)") 1.27:1, the green/teal sparkline legends 1.49:1, so the
+  readings themselves become unreadable while only the dim chrome (`#6c7086`,
+  4.88:1) stays legible. Needs the user's call between the options above.
 - `cargo doc --no-deps` warns about an unresolved intra-doc link to
   `GpuProcess::gpu_mem_bytes`. Pre-existing, unrelated to this change, not
   fixed.
 - `Cargo.lock` is behind the registry: `cargo generate-lockfile` on 2026-10-14
   re-resolved dozens of crates (and added `cc`). The 0.13.5 bump kept the lock
   as CI tested it; a dependency refresh should be its own change with a CI run.
+
+## Windows kernel telemetry follow-up — 2026-11-30
+
+Phase 01 of `docs/plan/` shipped as `src/backend/windows/kmt.rs` plus the
+decoding in `parse.rs::telemetry`. What it left:
+
+- **The Ryzen 7000 iGPU still reads `integrated: false`.**
+  `parse::is_integrated` files it as discrete because DXGI reports its 2 GiB
+  firmware carve-out as dedicated memory. The two driver-side answers were tried
+  on the development machine and both agree with the heuristic: DXCore's
+  `IsIntegrated` property returns `false` for it, and `KMTQAITYPE_ADAPTERTYPE`
+  sets neither `HybridDiscrete` nor `HybridIntegrated` on either card. So the
+  DXCore lookup was written and then removed. What remains is D3D12's
+  `D3D12_FEATURE_DATA_ARCHITECTURE::UMA`, which needs a D3D12 device per adapter
+  at probe and would wake a sleeping dGPU. Practical effect is small: the iGPU
+  shows its carve-out as VRAM and its shared pool as GTT, the same as an AMD APU
+  on Linux; only the "integrated" label and per-process memory pool choice
+  (`proc_mem_bytes`) differ.
+- **Units are inferred, not confirmed under load.** Temperature as tenths of °C,
+  frequencies in Hz and voltage in mV fit the idle readings (51 °C, 909 MHz
+  memory, 699 mV) but have not been compared against Adrenalin's overlay under a
+  GPU load.
+- **Zero handling rests on one card.** A clock-gated RX 7900 XTX reports 0 Hz on
+  every node and 55 mV while its temperature still reads, which is why
+  `telemetry` treats zero clock and fan as a reading once a temperature is
+  present. No Intel or NVIDIA driver has been checked through this path.
+- **`D3DKMT_ADAPTER_PERFDATA::Power`** is a percentage of the board limit (81 on
+  the iGPU, 0 on the dGPU at idle), not watts, and is not read.
+- **Live coverage:** `live_kernel_telemetry_is_plausible` in `native.rs` skips
+  on hosted runners; `GPUR_REQUIRE_WINDOWS_TELEMETRY=1` makes the skip a
+  failure. The new unsafe code is FFI calls only, which Miri cannot run; the
+  decoding it feeds is safe code under unit tests.
 
 ## Windows validation follow-up — 2026-10-08
 

@@ -23,7 +23,8 @@ generation (`4`), `CurrentLinkWidth` and `MaxLinkWidth` as lanes (`16`), and
    backlog item "Windows vendor exclusion is per vendor, not per adapter" needs
    to match DXGI adapters against NVML devices by PCI BDF. Either do that match
    here or note in the backlog that it is now unblocked.
-4. Unit-test the property decoding, and add a live test as in phase 01.
+4. Unit-test the property decoding, and add a live test shaped like
+   `live_kernel_telemetry_is_plausible` in `native.rs`.
 
 New `windows` crate features: `Win32_Devices_DeviceAndDriverInstallation` and
 `Win32_Devices_Properties`.

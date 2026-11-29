@@ -1,4 +1,4 @@
-use super::parse::{Engine, engine_instance};
+use super::parse::{Engine, MediaEngine, engine_instance, media_engine};
 use std::collections::HashMap;
 
 #[derive(Default)]
@@ -6,6 +6,8 @@ pub struct Utilization {
     pub util_by_luid: HashMap<String, f64>,
     pub enc_by_luid: HashMap<String, f64>,
     pub dec_by_luid: HashMap<String, f64>,
+    /// Unified encode+decode engines, which split into neither of the above.
+    pub video_by_luid: HashMap<String, f64>,
     pub util_by_proc: HashMap<(u32, String), f64>,
     pub proc_graphics: HashMap<(u32, String), bool>,
 }
@@ -28,11 +30,14 @@ pub fn aggregate(samples: Vec<(String, f64)>) -> Utilization {
             kind.contains("3d") || kind.contains("graphics");
     }
     for (engine, (kind, value)) in engines {
-        if kind.contains("videoencode") {
-            let entry = result.enc_by_luid.entry(engine.luid.clone()).or_default();
-            *entry = entry.max(value);
-        } else if kind.contains("videodecode") {
-            let entry = result.dec_by_luid.entry(engine.luid.clone()).or_default();
+        let media = match media_engine(&kind) {
+            Some(MediaEngine::Encode) => Some(&mut result.enc_by_luid),
+            Some(MediaEngine::Decode) => Some(&mut result.dec_by_luid),
+            Some(MediaEngine::Codec) => Some(&mut result.video_by_luid),
+            None => None,
+        };
+        if let Some(map) = media {
+            let entry = map.entry(engine.luid.clone()).or_default();
             *entry = entry.max(value);
         }
         let entry = result.util_by_luid.entry(engine.luid).or_default();
@@ -86,6 +91,21 @@ mod tests {
         ]);
         assert_eq!(r.enc_by_luid[A], 50.);
         assert_eq!(r.dec_by_luid[A], 25.);
+    }
+
+    /// AMD's driver names its engines with spaces, and registers VCN as one
+    /// unified codec engine beside a decode-only one.
+    #[test]
+    fn spaced_engine_names_and_the_unified_codec_are_counted() {
+        let r = aggregate(vec![
+            sample(1, A, 0, 0, "video codec 0", 35.),
+            sample(2, A, 0, 0, "video codec 0", 5.),
+            sample(1, A, 0, 1, "video decode 1", 12.),
+        ]);
+        assert_eq!(r.video_by_luid[A], 40.);
+        assert_eq!(r.dec_by_luid[A], 12.);
+        assert!(!r.enc_by_luid.contains_key(A));
+        assert_eq!(r.util_by_luid[A], 40.);
     }
 
     #[test]

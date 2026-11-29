@@ -27,6 +27,96 @@ pub fn engine_instance(instance: &str) -> Option<(u32, Engine, String)> {
     ))
 }
 
+/// What a PDH engine type counts toward beyond overall utilization.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MediaEngine {
+    Encode,
+    Decode,
+    /// One engine doing both, as AMD's VCN is registered ("video codec 0").
+    Codec,
+}
+
+/// Engine type names are the driver's own, lowercased by `read_array`, and
+/// vendors space them differently ("video decode 1" on AMD, "videodecode"
+/// elsewhere), so they are compared with whitespace dropped.
+pub fn media_engine(kind: &str) -> Option<MediaEngine> {
+    let compact: String = kind.chars().filter(|c| !c.is_whitespace()).collect();
+    if compact.contains("videoencode") {
+        Some(MediaEngine::Encode)
+    } else if compact.contains("videodecode") {
+        Some(MediaEngine::Decode)
+    } else if compact.contains("videocodec") {
+        Some(MediaEngine::Codec)
+    } else {
+        None
+    }
+}
+
+/// The `D3DKMT_ADAPTER_PERFDATA` fields gpur reads, as the driver fills them.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct AdapterPerf {
+    /// Tenths of a degree Celsius.
+    pub temperature_dc: u32,
+    pub fan_rpm: u32,
+    pub mem_freq_hz: u64,
+}
+
+/// The `D3DKMT_NODE_PERFDATA` fields gpur reads, for one engine node.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct NodePerf {
+    pub freq_hz: u64,
+    pub voltage_mv: u32,
+}
+
+/// Kernel perf data decoded into [`GpuSnapshot`](crate::backend::GpuSnapshot)
+/// units.
+#[derive(Debug, Default, PartialEq)]
+pub struct Telemetry {
+    pub temperature_c: Option<f64>,
+    pub fan_rpm: Option<u64>,
+    pub clock_mhz: Option<u64>,
+    pub mem_clock_mhz: Option<u64>,
+    pub volt_mv: Option<u64>,
+}
+
+const HZ_PER_MHZ: u64 = 1_000_000;
+
+/// Decode the kernel's perf data. The driver leaves a field it does not
+/// publish at zero, so zero reads as unknown, except where the same struct
+/// carries a temperature: then the driver is filling it, and a zero is a
+/// reading. A discrete card's fan stops at idle and its engines clock-gate to
+/// 0 Hz between frames (seen on the RX 7900 XTX at idle, every node at 0 while
+/// the temperature still read). An iGPU's fan is the laptop's, never its own,
+/// so its zero stays unknown.
+///
+/// The core clock is the fastest node's: every engine node reports a clock,
+/// and an idle copy engine must not hide a busy 3D one.
+pub fn telemetry(adapter: Option<AdapterPerf>, nodes: &[NodePerf], integrated: bool) -> Telemetry {
+    let nonzero = |v: u64| (v > 0).then_some(v);
+    let a = adapter.unwrap_or_default();
+    let filled = a.temperature_dc > 0;
+    let reading = |v: u64| (v > 0 || filled).then_some(v);
+    Telemetry {
+        temperature_c: filled.then(|| f64::from(a.temperature_dc) / 10.0),
+        fan_rpm: if integrated {
+            nonzero(u64::from(a.fan_rpm))
+        } else {
+            reading(u64::from(a.fan_rpm))
+        },
+        clock_mhz: nodes
+            .iter()
+            .map(|n| n.freq_hz / HZ_PER_MHZ)
+            .max()
+            .and_then(reading),
+        mem_clock_mhz: nonzero(a.mem_freq_hz / HZ_PER_MHZ),
+        volt_mv: nodes
+            .iter()
+            .map(|n| u64::from(n.voltage_mv))
+            .max()
+            .and_then(nonzero),
+    }
+}
+
 /// "pid_1234_luid_..." -> 1234
 pub fn pid_prefix(instance: &str) -> Option<u32> {
     instance
@@ -304,6 +394,93 @@ mod tests {
     fn a_fully_claimed_rig_keeps_no_adapters() {
         assert!(kept(&[NVIDIA, AMD, INTEL]).is_empty());
         assert!(retain_unclaimed(Vec::new(), &[], |a: &(&str, u32)| a.1).is_empty());
+    }
+
+    /// Engine names as the AMD driver on the development machine registers
+    /// them, after `read_array` lowercases them, plus the unspaced form.
+    #[test]
+    fn media_engines_match_however_the_driver_spaces_them() {
+        assert_eq!(media_engine("video decode 1"), Some(MediaEngine::Decode));
+        assert_eq!(media_engine("videodecode"), Some(MediaEngine::Decode));
+        assert_eq!(media_engine("video encode 0"), Some(MediaEngine::Encode));
+        assert_eq!(media_engine("videoencode"), Some(MediaEngine::Encode));
+        assert_eq!(media_engine("video codec 0"), Some(MediaEngine::Codec));
+        assert_eq!(media_engine("video codec engine"), Some(MediaEngine::Codec));
+        for other in ["3d", "copy", "compute 0", "video jpeg 0", "videoprocessing"] {
+            assert_eq!(media_engine(other), None, "{other}");
+        }
+    }
+
+    /// The RX 7900 XTX's idle readings from the development machine.
+    #[test]
+    fn kernel_perf_data_decodes_to_snapshot_units() {
+        let adapter = AdapterPerf {
+            temperature_dc: 510,
+            fan_rpm: 1066,
+            mem_freq_hz: 909_000_000,
+        };
+        let nodes = [
+            NodePerf {
+                freq_hz: 41_000_000,
+                voltage_mv: 699,
+            },
+            NodePerf {
+                freq_hz: 10_000_000,
+                voltage_mv: 700,
+            },
+        ];
+        assert_eq!(
+            telemetry(Some(adapter), &nodes, false),
+            Telemetry {
+                temperature_c: Some(51.0),
+                fan_rpm: Some(1066),
+                clock_mhz: Some(41),
+                mem_clock_mhz: Some(909),
+                volt_mv: Some(700),
+            }
+        );
+    }
+
+    /// An idle dGPU with every engine clock-gated: the temperature proves the
+    /// driver fills the struct, so 0 MHz is the clock, not a missing one.
+    #[test]
+    fn a_clock_gated_card_reads_zero_mhz() {
+        let idle = AdapterPerf {
+            temperature_dc: 510,
+            mem_freq_hz: 111_000_000,
+            ..Default::default()
+        };
+        let gated = [NodePerf::default(); 8];
+        let t = telemetry(Some(idle), &gated, false);
+        assert_eq!(t.clock_mhz, Some(0));
+        assert_eq!(t.volt_mv, None);
+        // No nodes at all is no clock, however full the adapter struct is.
+        assert_eq!(telemetry(Some(idle), &[], false).clock_mhz, None);
+    }
+
+    #[test]
+    fn unpublished_kernel_fields_read_unknown() {
+        assert_eq!(telemetry(None, &[], false), Telemetry::default());
+        assert_eq!(
+            telemetry(Some(AdapterPerf::default()), &[NodePerf::default()], false),
+            Telemetry::default()
+        );
+    }
+
+    /// A stopped fan is a reading on a discrete card whose driver fills the
+    /// struct, and unknown on an iGPU, which has no fan of its own.
+    #[test]
+    fn zero_fan_is_a_reading_only_on_a_reporting_discrete_card() {
+        let idle = AdapterPerf {
+            temperature_dc: 460,
+            ..Default::default()
+        };
+        assert_eq!(telemetry(Some(idle), &[], false).fan_rpm, Some(0));
+        assert_eq!(telemetry(Some(idle), &[], true).fan_rpm, None);
+        assert_eq!(
+            telemetry(Some(AdapterPerf::default()), &[], false).fan_rpm,
+            None
+        );
     }
 
     #[test]

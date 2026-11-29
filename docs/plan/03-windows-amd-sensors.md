@@ -3,7 +3,9 @@
 What only AMD's library exposes: power in watts and its limit, hotspot and
 memory temperatures, fan percent, and throttle state.
 
-## Library choice (needs a decision)
+## Library choice
+
+Decided: ADLX, with hand-written bindings.
 
 Both libraries ship with the Adrenalin driver and are present on the development
 machine (`amdadlx64.dll` 1.4.0.121, `atiadlxx.dll` 7.25.10.1590):
@@ -17,8 +19,8 @@ machine (`amdadlx64.dll` 1.4.0.121, `atiadlxx.dll` 7.25.10.1590):
   returns an indexed sensor array. The FFI is much smaller, but AMD treats ADL
   as legacy and adds new hardware support to ADLX.
 
-Recommendation: ADLX, because it is the one AMD maintains. If it fails to load,
-phase 01's values stand.
+ADLX is the one AMD maintains. If it fails to load, the kernel perf data
+(`kmt.rs`) stands.
 
 ## Work
 
@@ -29,11 +31,8 @@ phase 01's values stand.
    identical cards share a name.
 3. Fill `power_w`, `power_limit_w`, `temp_junction_c` (hotspot), `temp_mem_c`
    and `fan_pct`, plus `temp_slowdown_c` and `throttle` where ADLX reports them.
-   Prefer ADLX over phase 01 for temperature and clocks only where the live
-   check shows ADLX is the more accurate of the two.
+   Prefer ADLX over the kernel perf data for temperature and clocks only where
+   the live check shows ADLX is the more accurate of the two.
 4. Hand-written FFI bindings in their own module, with layout assertions
    (`size_of`, `offset_of`) against the SDK headers, and Miri over the decoding.
 5. Live test gated on `GPUR_REQUIRE_AMD_WINDOWS`.
-
-Decide before starting: whether hand-written bindings are acceptable, or a
-bindings crate is wanted (a new dependency, so the user's call).

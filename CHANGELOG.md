@@ -8,6 +8,23 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- **Temperature, fan, clocks and voltage for AMD and Intel cards on Windows.**
+  The Windows backend now reads the kernel's per-adapter perf data
+  (`D3DKMTQueryAdapterInfo`, the source of Task Manager's GPU temperature) for
+  every adapter it lists: `temperature_c`, `fan_rpm`, `clock_mhz` (the fastest
+  engine node), `mem_clock_mhz` and `volt_mv`. Whatever the driver does not
+  publish stays empty. A clock-gated idle card reads 0 MHz and a stopped fan 0
+  RPM rather than nothing, since the same struct carries a live temperature.
+  Power in watts and the hotspot and memory temperatures still need the vendor
+  libraries and are not read yet. NVIDIA cards keep coming from NVML.
+- **The spill pool of a discrete card on Windows.** `gtt_used_bytes` and
+  `gtt_total_bytes` now carry the shared system memory a discrete adapter has
+  mapped, shown beside the VRAM meter as on Linux.
+- **Media engine load on AMD cards on Windows.** AMD registers its VCN block as
+  a unified `Video Codec` engine, which now fills `video_util_pct`.
+
 ### Changed
 
 - **gpur uses the terminal's background by default.** `transparent` now defaults
@@ -23,6 +40,10 @@ and this project adheres to
 
 ### Fixed
 
+- **Video decode and encode load on Windows drivers that space engine names.**
+  The match was on `videodecode` and `videoencode`, so a driver naming its
+  engines `Video Decode 1` (AMD does) reported no media load at all. Engine
+  names are now compared with whitespace ignored.
 - **The Homebrew formula loads on Homebrew 7.** Homebrew now loads every formula
   in a tap for each OS and architecture when it taps it, and this one only had
   its URLs under `on_macos`, so `brew tap kryptic-sh/tap` failed with "invalid

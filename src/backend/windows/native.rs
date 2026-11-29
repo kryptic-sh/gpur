@@ -1,4 +1,7 @@
-use super::parse::{is_integrated, luid_prefix, pid_prefix, proc_mem_bytes, retain_unclaimed};
+use super::kmt::KmtAdapter;
+use super::parse::{
+    is_integrated, luid_prefix, pid_prefix, proc_mem_bytes, retain_unclaimed, telemetry,
+};
 use super::pdh::{collect, read_array};
 use crate::backend::{GpuBackend, GpuProcess, GpuSnapshot, ProcKind, clamp_pct};
 use anyhow::{Context, Result};
@@ -68,7 +71,12 @@ struct Adapter {
     /// adapters another backend already claims.
     vendor_id: u32,
     vram_total: u64,
+    /// DXGI's `SharedSystemMemory`: on a discrete card, the host RAM it can
+    /// spill into, which is what `gtt_*` means elsewhere.
+    shared_total: u64,
     integrated: bool,
+    /// Kernel telemetry handle; `None` when the kernel refused the LUID.
+    kmt: Option<KmtAdapter>,
 }
 
 struct PdhBackend {
@@ -102,6 +110,7 @@ impl GpuBackend for PdhBackend {
             util_by_luid,
             enc_by_luid,
             dec_by_luid,
+            video_by_luid,
             util_by_proc,
             proc_graphics,
         } = super::aggregate::aggregate(
@@ -182,6 +191,19 @@ impl GpuBackend for PdhBackend {
                 } else {
                     dedicated.get(&a.luid_key).copied()
                 };
+                // An integrated adapter's shared pool is already its `vram_*`
+                // (see `GpuSnapshot::mem_primary`); only a discrete card has a
+                // separate one.
+                let (gtt_used, gtt_total) = if a.integrated {
+                    (None, None)
+                } else {
+                    (shared.get(&a.luid_key).copied(), Some(a.shared_total))
+                };
+                let kernel = a
+                    .kmt
+                    .as_ref()
+                    .map(|k| telemetry(k.adapter_perf(), &k.node_perf(), a.integrated))
+                    .unwrap_or_default();
                 GpuSnapshot {
                     name: a.name.clone(),
                     // The adapter LUID is the identity Windows itself
@@ -191,9 +213,17 @@ impl GpuBackend for PdhBackend {
                     utilization_pct: util_by_luid.get(&a.luid_key).copied().map(clamp_pct),
                     enc_util_pct: enc_by_luid.get(&a.luid_key).copied().map(clamp_pct),
                     dec_util_pct: dec_by_luid.get(&a.luid_key).copied().map(clamp_pct),
+                    video_util_pct: video_by_luid.get(&a.luid_key).copied().map(clamp_pct),
                     vram_used_bytes: used,
                     // DXGI always reports a total for a real adapter.
                     vram_total_bytes: Some(a.vram_total),
+                    gtt_used_bytes: gtt_used,
+                    gtt_total_bytes: gtt_total,
+                    temperature_c: kernel.temperature_c,
+                    fan_rpm: kernel.fan_rpm,
+                    clock_mhz: kernel.clock_mhz,
+                    mem_clock_mhz: kernel.mem_clock_mhz,
+                    volt_mv: kernel.volt_mv,
                     ..Default::default()
                 }
             })
@@ -241,7 +271,9 @@ fn enum_adapters() -> Vec<Adapter> {
             } else {
                 desc.DedicatedVideoMemory as u64
             },
+            shared_total: desc.SharedSystemMemory as u64,
             integrated,
+            kmt: KmtAdapter::open(desc.AdapterLuid),
         });
     }
     out
@@ -298,6 +330,45 @@ mod tests {
                 .contains(&format!("0x{PDH_INVALID_HANDLE:08x}"))
         );
     }
+    /// Every adapter whose driver publishes kernel perf data reports a
+    /// temperature and a core clock in a physically plausible range. It
+    /// skips where no adapter does, which is every hosted runner; set
+    /// `GPUR_REQUIRE_WINDOWS_TELEMETRY=1` on a machine whose driver is known to
+    /// publish it, and the skip becomes a failure.
+    #[test]
+    fn live_kernel_telemetry_is_plausible() {
+        let adapters = enum_adapters();
+        let reporting: Vec<_> = adapters
+            .iter()
+            .filter_map(|a| {
+                let k = a.kmt.as_ref()?;
+                let t = telemetry(k.adapter_perf(), &k.node_perf(), a.integrated);
+                t.temperature_c.is_some().then_some((a, t))
+            })
+            .collect();
+        if reporting.is_empty() {
+            assert!(
+                std::env::var_os("GPUR_REQUIRE_WINDOWS_TELEMETRY").is_none(),
+                "GPUR_REQUIRE_WINDOWS_TELEMETRY is set, but no adapter publishes \
+                 kernel perf data"
+            );
+            eprintln!("skipping: no adapter publishes kernel perf data");
+            return;
+        }
+        for (a, t) in reporting {
+            let temp = t.temperature_c.unwrap();
+            assert!((1.0..=125.0).contains(&temp), "{}: {temp} °C", a.name);
+            // 0 is a clock-gated engine, which an idle card reports often.
+            let clock = t.clock_mhz.expect("a reporting adapter has a clock");
+            assert!(clock <= 5000, "{}: {clock} MHz", a.name);
+            // A clock-gated RX 7900 XTX reads as low as 55 mV, so only the
+            // ceiling bounds it; zero already decodes as unknown.
+            if let Some(mv) = t.volt_mv {
+                assert!(mv <= 2000, "{}: {mv} mV", a.name);
+            }
+        }
+    }
+
     #[test]
     #[ignore = "requires live Windows GPU adapters and PDH counters"]
     fn live_hardware_identity_and_memory() {
