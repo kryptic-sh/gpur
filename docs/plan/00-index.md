@@ -1,0 +1,39 @@
+# Plan index
+
+Windows sensor parity: give AMD and Intel cards on Windows the stats the Linux
+backends show. Today they come only from the generic PDH/DXGI backend
+(`src/backend/windows/`), which fills utilization, VRAM and processes and
+nothing else. NVIDIA on Windows already goes through NVML and is out of scope.
+
+| Phase                                                         | Status  |
+| ------------------------------------------------------------- | ------- |
+| [01 Windows kernel telemetry](01-windows-kernel-telemetry.md) | planned |
+| [02 Windows PCIe link](02-windows-pcie-link.md)               | planned |
+| [03 Windows AMD sensors](03-windows-amd-sensors.md)           | planned |
+| [04 Windows Intel sensors](04-windows-intel-sensors.md)       | planned |
+
+Phases 01 and 02 are vendor-neutral and help every non-NVIDIA card. 03 and 04
+fill what only the vendor library knows, and override an earlier phase's value
+for the same field only where the vendor figure is better (watts over percent,
+hotspot over edge).
+
+## Field coverage
+
+Where each `GpuSnapshot` field will come from on Windows. "now" is what the PDH
+backend reads today.
+
+| Field                                   | Source on Windows                              |
+| --------------------------------------- | ---------------------------------------------- |
+| `utilization_pct`, `vram_*`             | PDH (now)                                      |
+| `enc_util_pct`, `dec_util_pct`          | PDH (now; misses AMD's unified codec engine)   |
+| `video_util_pct`                        | 01: PDH "Video Codec" engine                   |
+| `gtt_used_bytes`, `gtt_total_bytes`     | 01: PDH Shared Usage + DXGI shared total       |
+| `integrated`                            | 01: DXCore `IsIntegrated`                      |
+| `temperature_c`, `fan_rpm`              | 01: D3DKMT adapter perf data                   |
+| `clock_mhz`, `mem_clock_mhz`, `volt_mv` | 01: D3DKMT node and adapter perf data          |
+| `pcie_gen`, `pcie_width`, `pcie_max_*`  | 02: PnP `DEVPKEY_PciDevice_*`                  |
+| `pcie_rx_kbs`, `pcie_tx_kbs`            | no known source; stays `None`                  |
+| `temp_junction_c`, `temp_mem_c`         | 03 (AMD), 04 (Intel)                           |
+| `power_w`, `power_limit_w`, `fan_pct`   | 03 (AMD), 04 (Intel)                           |
+| `temp_slowdown_c`, `throttle`           | 03 (AMD), 04 (Intel), where the library has it |
+| `perf_level`, `mem_util_pct`            | 03 (AMD), if ADLX exposes them                 |
