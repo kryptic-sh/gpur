@@ -792,14 +792,24 @@ pub fn gts_to_gen(speed: &str) -> Option<u8> {
     })
 }
 
+/// Lane counts a PCIe link can have. The kernel's `pcie_link_width` puts its
+/// two sentinels outside this range: 0 (reserved, also a link that is down)
+/// and 0xff (unknown, what a root-complex iGPU with no link reports).
+const PCIE_WIDTHS: std::ops::RangeInclusive<u32> = 1..=32;
+
 /// Read one PCIe link pair — negotiated or maximum — from the PCI-core
 /// attributes (`drivers/pci/pci-sysfs.c`), identical for every vendor's
 /// endpoint, so one reader serves all sysfs backends. Each element is None
-/// when its file is missing or unparseable — e.g. on integrated devices,
-/// which are not PCIe endpoints in any meaningful sense.
+/// when its file is missing, unparseable or one of the kernel's "unknown"
+/// values — e.g. on integrated devices, which are not PCIe endpoints in any
+/// meaningful sense.
 fn link_pair(dev: &Path, speed_file: &str, width_file: &str) -> (Option<u8>, Option<u32>) {
     let speed = |f: &str| read_trim(&dev.join(f)).as_deref().and_then(gts_to_gen);
-    let width = |f: &str| read_trim(&dev.join(f)).and_then(|w| w.parse().ok());
+    let width = |f: &str| {
+        read_trim(&dev.join(f))
+            .and_then(|w| w.parse().ok())
+            .filter(|w| PCIE_WIDTHS.contains(w))
+    };
     (speed(speed_file), width(width_file))
 }
 
@@ -1327,6 +1337,18 @@ drm-resident-vram0:\t4096 KiB
         fs::write(dev.join("current_link_width"), "4\n").unwrap();
         fs::write(dev.join("max_link_speed"), "Unknown\n").unwrap();
         assert_eq!(pcie_link(&dev), (None, Some(4), None, None));
+    }
+
+    /// A root-complex iGPU (Raptor Lake-P UHD) has no link: the kernel's
+    /// sentinels, not lane counts, which must read as absent.
+    #[test]
+    fn pcie_link_unknown_sentinels_are_none() {
+        let dev = scratch("pcie-igpu");
+        fs::write(dev.join("current_link_speed"), "Unknown\n").unwrap();
+        fs::write(dev.join("current_link_width"), "0\n").unwrap();
+        fs::write(dev.join("max_link_speed"), "Unknown\n").unwrap();
+        fs::write(dev.join("max_link_width"), "255\n").unwrap();
+        assert_eq!(pcie_link(&dev), (None, None, None, None));
     }
 
     /// The link readers split by direction: current reads only the negotiated

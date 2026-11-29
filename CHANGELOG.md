@@ -40,6 +40,11 @@ and this project adheres to
 
 ### Fixed
 
+- **An Intel iGPU no longer reports a PCIe link width of 0 or 255.** On a
+  root-complex iGPU the kernel publishes its "reserved" and "unknown" width
+  values (0 and 255) beside an `Unknown` speed, and `--json` passed them through
+  as `pcie_width` and `pcie_max_width`. Widths outside 1 to 32 lanes now read as
+  absent, like the speed beside them.
 - **Video decode and encode load on Windows drivers that space engine names.**
   The match was on `videodecode` and `videoencode`, so a driver naming its
   engines `Video Decode 1` (AMD does) reported no media load at all. Engine
