@@ -48,6 +48,12 @@ whose inputs changed, judged from the PR's changed files. Not started.
   cut, 2026-11-30): the hjkl-\* crates 0.40 → 0.46, `nvml-wrapper` 0.12 → 0.13,
   `sysinfo` 0.39 → 0.40, and the dev-dependency `vt1k` 0.1 → 0.2. Each is its
   own change with its own CI run; none was attempted.
+- **The 0.13.8 lock lists crates nothing builds.** The refresh added `psm`
+  (assembly via `cc`), `stacker` and a third `nix` (0.31.4) through `termwiz`'s
+  `pest` and `mac_address`, reached via `ratatui-termwiz` and the dev-dependency
+  `vt1k`. `cargo tree --target all -i psm` and `-i nix@0.31.4` print nothing, so
+  no target compiles them today; they would matter only if a feature that pulls
+  them in is ever enabled. `deny.toml` warns on the duplicate `nix`.
 
 ## CI
 
