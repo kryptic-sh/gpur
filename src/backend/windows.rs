@@ -6,8 +6,9 @@
 //! those vendors are dropped here, so an NVIDIA dGPU comes from NVML while the
 //! AMD or Intel iGPU beside it still shows up.
 //! Temperature, fan, clocks and voltage come from the kernel's adapter perf
-//! data (`kmt`); power and the remaining temperatures need the vendor
-//! libraries and are not read yet.
+//! data (`kmt`), and the PCIe link from the PCI device properties (`pcie`);
+//! power and the remaining temperatures need the vendor libraries and are not
+//! read yet.
 
 use super::GpuBackend;
 
@@ -34,5 +35,7 @@ mod win;
 
 #[cfg(windows)]
 mod kmt;
+#[cfg(windows)]
+mod pcie;
 #[cfg(windows)]
 mod pdh;

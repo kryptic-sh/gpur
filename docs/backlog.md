@@ -122,6 +122,30 @@ decoding in `parse.rs::telemetry`. What it left:
   failure. The new unsafe code is FFI calls only, which Miri cannot run; the
   decoding it feeds is safe code under unit tests.
 
+## Windows PCIe link follow-up — 2026-11-30
+
+Phase 02 of `docs/plan/` shipped as `src/backend/windows/pcie.rs`. What it left:
+
+- **Whether the current link is live is unverified.** Both cards on the
+  development machine read Gen4 x16 at idle, current and maximum alike. Linux
+  reports a downtrained idle link on many cards; whether pci.sys refreshes
+  `DEVPKEY_PciDevice_CurrentLinkSpeed` when the link retrains, or only at
+  enumeration, has not been observed under a load change.
+- **The Ryzen iGPU reports Gen4 x16** for what is an on-die link. That is what
+  Windows publishes, and it is shown as such.
+- **The interface class matters.** `D3DKMTOpenAdapterFromDeviceName` refuses
+  paths from `GUID_DEVINTERFACE_DISPLAY_ADAPTER` and accepts those from
+  `GUID_DISPLAY_DEVICE_ARRIVAL`, which lists the same devices plus Basic Render;
+  seen on the development machine, and the reason `pcie.rs` uses the latter.
+- **Unblocks backlog item 1.** The LUID-to-device-node mapping is what
+  per-adapter vendor exclusion needed; `DEVPKEY_Device_LocationInfo` on the node
+  gives the bus/device/function to match against NVML. Not done.
+- **A manually dispatched CI run on a branch named with a slash fails every
+  release `Build` job** in its Package step: the archive name is built from
+  `GITHUB_REF_NAME`, so `wip/windows-telemetry` became a path and `tar` failed.
+  The test, clippy, fmt and smoke jobs are unaffected, and tag runs have no
+  slash. Seen on run 46299230008.
+
 ## Windows validation follow-up — 2026-10-08
 
 - `src/theme.rs::rgb_to_16` collapses many pastel theme colors to the same

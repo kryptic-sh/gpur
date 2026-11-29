@@ -26,9 +26,10 @@ ADLX is the one AMD maintains. If it fails to load, the kernel perf data
 
 1. Load the DLL at runtime (`LoadLibraryW`, no link-time dependency), so gpur
    still starts on a machine without the AMD driver.
-2. Match ADLX GPUs to DXGI adapters by the PCI identity from phase 02 (ADLX
-   reports vendor and device ids and a PCI bus number), not by name, because two
-   identical cards share a name.
+2. Match ADLX GPUs to DXGI adapters by PCI location, not by name, because two
+   identical cards share a name. ADLX reports a PCI bus number; the adapter's
+   side comes from the device node `pcie.rs` already resolves by LUID
+   (`DEVPKEY_Device_LocationInfo` or `DEVPKEY_Device_BusNumber`).
 3. Fill `power_w`, `power_limit_w`, `temp_junction_c` (hotspot), `temp_mem_c`
    and `fan_pct`, plus `temp_slowdown_c` and `throttle` where ADLX reports them.
    Prefer ADLX over the kernel perf data for temperature and clocks only where

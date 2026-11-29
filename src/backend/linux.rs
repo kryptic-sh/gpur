@@ -5,7 +5,7 @@
 //!
 //! Gated once, by `#[cfg(target_os = "linux")] mod linux;` in the parent.
 
-use super::{GpuProcess, ProcKind, clamp_pct};
+use super::{GpuProcess, ProcKind, clamp_pct, pcie_lanes};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::os::unix::fs::{FileTypeExt, MetadataExt};
@@ -792,11 +792,6 @@ pub fn gts_to_gen(speed: &str) -> Option<u8> {
     })
 }
 
-/// Lane counts a PCIe link can have. The kernel's `pcie_link_width` puts its
-/// two sentinels outside this range: 0 (reserved, also a link that is down)
-/// and 0xff (unknown, what a root-complex iGPU with no link reports).
-const PCIE_WIDTHS: std::ops::RangeInclusive<u32> = 1..=32;
-
 /// Read one PCIe link pair — negotiated or maximum — from the PCI-core
 /// attributes (`drivers/pci/pci-sysfs.c`), identical for every vendor's
 /// endpoint, so one reader serves all sysfs backends. Each element is None
@@ -808,7 +803,7 @@ fn link_pair(dev: &Path, speed_file: &str, width_file: &str) -> (Option<u8>, Opt
     let width = |f: &str| {
         read_trim(&dev.join(f))
             .and_then(|w| w.parse().ok())
-            .filter(|w| PCIE_WIDTHS.contains(w))
+            .and_then(pcie_lanes)
     };
     (speed(speed_file), width(width_file))
 }

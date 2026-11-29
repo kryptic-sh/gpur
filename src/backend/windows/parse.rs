@@ -124,6 +124,23 @@ pub fn telemetry(adapter: Option<AdapterPerf>, nodes: &[NodePerf]) -> Telemetry 
     }
 }
 
+/// A PCIe generation, or None outside the ones the spec defines. Windows'
+/// `DEVPKEY_PciDevice_*LinkSpeed` is the link status register's speed code,
+/// which is the generation number itself.
+pub fn pcie_gen(code: u32) -> Option<u8> {
+    u8::try_from(code).ok().filter(|g| (1..=7).contains(g))
+}
+
+/// Split a Win32 multi-string (NUL-separated, ended by an empty string) into
+/// its strings, each kept NUL-terminated so it can be passed back as a
+/// `PCWSTR`. Anything after the empty terminator is ignored.
+pub fn multi_sz(buf: &[u16]) -> Vec<Vec<u16>> {
+    buf.split(|&c| c == 0)
+        .take_while(|s| !s.is_empty())
+        .map(|s| s.iter().copied().chain([0]).collect())
+        .collect()
+}
+
 /// "pid_1234_luid_..." -> 1234
 pub fn pid_prefix(instance: &str) -> Option<u32> {
     instance
@@ -504,6 +521,33 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(telemetry(Some(fanless), &[]).fan_rpm, None);
+    }
+
+    #[test]
+    fn pcie_speed_codes_are_generations() {
+        assert_eq!(pcie_gen(4), Some(4));
+        assert_eq!(pcie_gen(1), Some(1));
+        assert_eq!(pcie_gen(7), Some(7));
+        for bad in [0, 8, 255, 0x1_0004] {
+            assert_eq!(pcie_gen(bad), None, "{bad:#x}");
+        }
+    }
+
+    #[test]
+    fn multi_sz_splits_at_nuls_and_stops_at_the_empty_string() {
+        let w = |s: &str| s.encode_utf16().collect::<Vec<u16>>();
+        let nul = |s: &str| w(s).into_iter().chain([0]).collect::<Vec<u16>>();
+        let mut buf = nul(r"\\?\PCI#VEN_1002");
+        buf.extend(nul(r"\\?\PCI#VEN_8086"));
+        buf.push(0);
+        // Stale bytes past the terminator, as a reused buffer can hold.
+        buf.extend(nul("junk"));
+        assert_eq!(
+            multi_sz(&buf),
+            [nul(r"\\?\PCI#VEN_1002"), nul(r"\\?\PCI#VEN_8086")]
+        );
+        assert!(multi_sz(&[0]).is_empty());
+        assert!(multi_sz(&[]).is_empty());
     }
 
     #[test]

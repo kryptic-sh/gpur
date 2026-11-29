@@ -20,6 +20,10 @@ and this project adheres to
   those maxima a zero reads as unknown, so an iGPU shows no fan at all. Power in
   watts and the hotspot and memory temperatures still need the vendor libraries
   and are not read yet. NVIDIA cards keep coming from NVML.
+- **PCIe link generation and width on Windows.** `pcie_gen`, `pcie_width`,
+  `pcie_max_gen` and `pcie_max_width` now come from the PCI device properties of
+  each adapter's device node, found through its display interface by LUID, so
+  the PCIe caption and its below-maximum warning work on Windows too.
 - **The spill pool of a discrete card on Windows.** `gtt_used_bytes` and
   `gtt_total_bytes` now carry the shared system memory a discrete adapter has
   mapped, shown beside the VRAM meter as on Linux.

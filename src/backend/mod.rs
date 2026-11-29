@@ -192,6 +192,15 @@ pub fn clamp_pct(v: f64) -> f64 {
     v.clamp(0.0, 100.0)
 }
 
+/// A PCIe lane count, or None for a value that is not one. Linux's
+/// `enum pcie_link_width` keeps its two sentinels outside the real range: 0
+/// (reserved, also a link that is down) and 0xff (unknown, what a root-complex
+/// iGPU with no link reports).
+#[cfg(any(windows, target_os = "linux"))]
+pub fn pcie_lanes(raw: u32) -> Option<u32> {
+    (1..=32).contains(&raw).then_some(raw)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum ProcKind {
     Graphics,
@@ -726,6 +735,17 @@ mod mem_pool_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(any(windows, target_os = "linux"))]
+    #[test]
+    fn pcie_lanes_rejects_the_kernel_sentinels() {
+        for lanes in [1, 2, 4, 8, 16, 32] {
+            assert_eq!(pcie_lanes(lanes), Some(lanes));
+        }
+        assert_eq!(pcie_lanes(0), None);
+        assert_eq!(pcie_lanes(255), None);
+        assert_eq!(pcie_lanes(64), None);
+    }
 
     /// Scripted child: one entry per poll, `None` meaning that poll fails.
     /// The last entry repeats once the script runs out.

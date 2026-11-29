@@ -3,13 +3,13 @@
 Windows sensor parity: give AMD and Intel cards on Windows the stats the Linux
 backends show. They come from the generic backend in `src/backend/windows/`: PDH
 and DXGI for utilization, memory and processes, and the kernel's adapter perf
-data for temperature, fan, clocks and voltage. NVIDIA on Windows already goes
-through NVML and is out of scope.
+data for temperature, fan, clocks and voltage, and the PCI device properties for
+the PCIe link. NVIDIA on Windows already goes through NVML and is out of scope.
 
 | Phase                                                   | Status  |
 | ------------------------------------------------------- | ------- |
 | 01 Windows kernel telemetry                             | done    |
-| [02 Windows PCIe link](02-windows-pcie-link.md)         | planned |
+| 02 Windows PCIe link                                    | done    |
 | [03 Windows AMD sensors](03-windows-amd-sensors.md)     | planned |
 | [04 Windows Intel sensors](04-windows-intel-sensors.md) | planned |
 
@@ -20,8 +20,8 @@ hotspot over edge).
 
 ## Field coverage
 
-Where each `GpuSnapshot` field comes from, or will, on Windows. "now" and 01 are
-read today.
+Where each `GpuSnapshot` field comes from, or will, on Windows. "now", 01 and 02
+are read today.
 
 | Field                                   | Source on Windows                              |
 | --------------------------------------- | ---------------------------------------------- |

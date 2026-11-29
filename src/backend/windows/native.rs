@@ -2,6 +2,7 @@ use super::kmt::KmtAdapter;
 use super::parse::{
     is_integrated, luid_prefix, pid_prefix, proc_mem_bytes, retain_unclaimed, telemetry,
 };
+use super::pcie::{self, PcieNode};
 use super::pdh::{collect, read_array};
 use crate::backend::{GpuBackend, GpuProcess, GpuSnapshot, ProcKind, clamp_pct};
 use anyhow::{Context, Result};
@@ -29,8 +30,15 @@ pub fn probe(claimed: &[u16]) -> Option<Box<dyn GpuBackend>> {
     }
     // Opened only for the adapters this backend keeps: a vendor backend's
     // cards would cost a handle and a node probe each for nothing.
+    let mut nodes = pcie::nodes();
     for a in &mut adapters {
         a.kmt = KmtAdapter::open(a.luid);
+        if let Some(i) = nodes.iter().position(|(luid, _)| *luid == a.luid) {
+            let node = nodes.swap_remove(i).1;
+            // A capability, so read once, as the Linux backends cache it.
+            a.pcie_max = node.max();
+            a.pcie = Some(node);
+        }
     }
     let mut query: PDH_HQUERY = Default::default();
     unsafe {
@@ -85,6 +93,11 @@ struct Adapter {
     /// Kernel telemetry handle, opened in `probe`; `None` when the kernel
     /// refused the LUID.
     kmt: Option<KmtAdapter>,
+    /// PCI device node, found in `probe`; `None` when no display interface
+    /// resolved to this LUID.
+    pcie: Option<PcieNode>,
+    /// The node's maximum link as (gen, lanes), read once in `probe`.
+    pcie_max: (Option<u8>, Option<u32>),
 }
 
 struct PdhBackend {
@@ -212,6 +225,8 @@ impl GpuBackend for PdhBackend {
                     .as_ref()
                     .map(|k| telemetry(k.adapter_perf(), &k.node_perf()))
                     .unwrap_or_default();
+                let (pcie_gen, pcie_width) =
+                    a.pcie.as_ref().map(PcieNode::current).unwrap_or_default();
                 GpuSnapshot {
                     name: a.name.clone(),
                     // The adapter LUID is the identity Windows itself
@@ -232,6 +247,10 @@ impl GpuBackend for PdhBackend {
                     clock_mhz: kernel.clock_mhz,
                     mem_clock_mhz: kernel.mem_clock_mhz,
                     volt_mv: kernel.volt_mv,
+                    pcie_gen,
+                    pcie_width,
+                    pcie_max_gen: a.pcie_max.0,
+                    pcie_max_width: a.pcie_max.1,
                     ..Default::default()
                 }
             })
@@ -283,6 +302,8 @@ fn enum_adapters() -> Vec<Adapter> {
             integrated,
             luid: desc.AdapterLuid,
             kmt: None,
+            pcie: None,
+            pcie_max: (None, None),
         });
     }
     out
@@ -378,6 +399,40 @@ mod tests {
             checked += 1;
         }
         assert!(!required || checked > 0, "no adapter to check");
+    }
+
+    /// Every adapter's PCIe link resolves through its display interface and
+    /// runs within its own maximum. Skips adapters with no node, which on a
+    /// hosted runner is all of them; under `GPUR_REQUIRE_WINDOWS_TELEMETRY`
+    /// every adapter must resolve with a full link.
+    #[test]
+    fn live_pcie_link_is_within_its_maximum() {
+        let required = std::env::var_os("GPUR_REQUIRE_WINDOWS_TELEMETRY").is_some();
+        let nodes = pcie::nodes();
+        for a in enum_adapters() {
+            let Some((_, node)) = nodes.iter().find(|(luid, _)| *luid == a.luid) else {
+                assert!(!required, "{}: no PCI device node", a.name);
+                continue;
+            };
+            let ((gen_now, lanes_now), (gen_max, lanes_max)) = (node.current(), node.max());
+            if required {
+                assert!(
+                    gen_now.is_some()
+                        && lanes_now.is_some()
+                        && gen_max.is_some()
+                        && lanes_max.is_some(),
+                    "{}: incomplete link {:?}",
+                    a.name,
+                    (gen_now, lanes_now, gen_max, lanes_max)
+                );
+            }
+            if let (Some(now), Some(max)) = (gen_now, gen_max) {
+                assert!(now <= max, "{}: Gen{now} above Gen{max}", a.name);
+            }
+            if let (Some(now), Some(max)) = (lanes_now, lanes_max) {
+                assert!(now <= max, "{}: x{now} above x{max}", a.name);
+            }
+        }
     }
 
     #[test]

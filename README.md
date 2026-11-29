@@ -148,7 +148,7 @@ meters, waveform gradients, and highlights all derive from the palette.
 | nvml    | Linux, Windows | NVML (dynamic load)                | done   |
 | amdgpu  | Linux          | sysfs `/sys/class/drm` + fdinfo    | done   |
 | intel   | Linux          | i915/xe fdinfo + hwmon + PCI sysfs | beta   |
-| pdh     | Windows        | PDH counters + DXGI + D3DKMT       | done   |
+| pdh     | Windows        | PDH + DXGI + D3DKMT + PnP          | done   |
 | ioaccel | macOS          | IOAccelerator PerfStats (IOKit)    | beta   |
 | mock    | all            | deterministic waves (`--mock`)     | done   |
 
@@ -203,8 +203,9 @@ through.
 PDH is the vendor-generic Windows backend, built on the same sources as Task
 Manager: its performance counters for utilization, memory and media engines, and
 the kernel's adapter perf data for temperature, fan, core and memory clock and
-voltage. It covers every adapter no vendor backend already claimed, and shows
-whichever of those readings the display driver publishes.
+voltage, and the PCI device properties for the PCIe link. It covers every
+adapter no vendor backend already claimed, and shows whichever of those readings
+the display driver publishes.
 
 Backend poll failures degrade gracefully: the last snapshot stays on screen with
 a header warning until polling recovers — a driver reset won't kill the monitor.
@@ -219,8 +220,8 @@ unified figure plus the `enc`/`dec` split where amdgpu names those rings
 separately. A red throttle badge appears when the GPU is thermal- or
 power-limited (real reasons on NVIDIA, at-limit heuristic on AMD).
 
-Planned depth: Apple temperature/power (SMC/IOReport), Windows PCIe link, and
-Windows AMD ADLX (power, hotspot and memory temperatures).
+Planned depth: Apple temperature/power (SMC/IOReport) and Windows AMD ADLX
+(power, hotspot and memory temperatures).
 
 ## Current limitations
 

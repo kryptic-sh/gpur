@@ -5,11 +5,13 @@
 use super::parse::{AdapterPerf, NodePerf};
 use windows::Wdk::Graphics::Direct3D::{
     D3DKMT_ADAPTER_PERFDATA, D3DKMT_ADAPTER_PERFDATACAPS, D3DKMT_CLOSEADAPTER,
-    D3DKMT_NODE_PERFDATA, D3DKMT_OPENADAPTERFROMLUID, D3DKMT_QUERYADAPTERINFO, D3DKMTCloseAdapter,
+    D3DKMT_NODE_PERFDATA, D3DKMT_OPENADAPTERFROMDEVICENAME, D3DKMT_OPENADAPTERFROMLUID,
+    D3DKMT_QUERYADAPTERINFO, D3DKMTCloseAdapter, D3DKMTOpenAdapterFromDeviceName,
     D3DKMTOpenAdapterFromLuid, D3DKMTQueryAdapterInfo, KMTQAITYPE_ADAPTERPERFDATA,
     KMTQAITYPE_ADAPTERPERFDATA_CAPS, KMTQAITYPE_NODEPERFDATA, KMTQUERYADAPTERINFOTYPE,
 };
 use windows::Win32::Foundation::LUID;
+use windows::core::PCWSTR;
 
 /// Ceiling on the engine nodes probed at open. Nodes are numbered densely
 /// from 0 and the first refused ordinal ends the count; this only bounds a
@@ -114,10 +116,31 @@ impl KmtAdapter {
 
 impl Drop for KmtAdapter {
     fn drop(&mut self) {
-        let close = D3DKMT_CLOSEADAPTER {
-            hAdapter: self.handle,
-        };
-        // A failed close leaves nothing to do while dropping.
-        let _ = unsafe { D3DKMTCloseAdapter(&close) };
+        close(self.handle);
     }
+}
+
+/// The LUID of the adapter behind a display adapter device interface, as
+/// `CM_Get_Device_Interface_List` names it. `None` when `path` is not
+/// NUL-terminated or the kernel does not open it.
+pub fn luid_of_interface(path: &[u16]) -> Option<LUID> {
+    if path.last() != Some(&0) {
+        return None;
+    }
+    let mut open = D3DKMT_OPENADAPTERFROMDEVICENAME {
+        pDeviceName: PCWSTR(path.as_ptr()),
+        hAdapter: 0,
+        AdapterLuid: LUID::default(),
+    };
+    if unsafe { D3DKMTOpenAdapterFromDeviceName(&mut open) }.is_err() {
+        return None;
+    }
+    close(open.hAdapter);
+    Some(open.AdapterLuid)
+}
+
+fn close(handle: u32) {
+    let close = D3DKMT_CLOSEADAPTER { hAdapter: handle };
+    // A failed close leaves the caller nothing to do.
+    let _ = unsafe { D3DKMTCloseAdapter(&close) };
 }
