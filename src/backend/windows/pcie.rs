@@ -52,9 +52,17 @@ const MAX_LINK_WIDTH: DEVPROPKEY = DEVPROPKEY {
 const LIST_ATTEMPTS: usize = 3;
 
 /// One adapter's PCI device node.
-pub struct PcieNode(u32);
+pub struct PcieNode {
+    devinst: u32,
+    /// The PnP device instance ID, e.g. `PCI\VEN_1002&DEV_744C&...`.
+    instance_id: String,
+}
 
 impl PcieNode {
+    pub fn instance_id(&self) -> &str {
+        &self.instance_id
+    }
+
     /// The negotiated link as (gen, lanes), read fresh: links downtrain at
     /// idle.
     pub fn current(&self) -> (Option<u8>, Option<u32>) {
@@ -79,7 +87,7 @@ impl PcieNode {
         let mut size = size_of::<u32>() as u32;
         let status = unsafe {
             CM_Get_DevNode_PropertyW(
-                self.0,
+                self.devinst,
                 key,
                 &mut kind,
                 Some((&raw mut value).cast()),
@@ -176,5 +184,11 @@ fn node_of_interface(path: &[u16]) -> Option<PcieNode> {
     let mut node = 0u32;
     let located =
         unsafe { CM_Locate_DevNodeW(&mut node, PCWSTR(id.as_ptr()), CM_LOCATE_DEVNODE_NORMAL) };
-    (located == CR_SUCCESS).then_some(PcieNode(node))
+    (located == CR_SUCCESS).then(|| {
+        let end = id.iter().position(|&c| c == 0).unwrap_or(id.len());
+        PcieNode {
+            devinst: node,
+            instance_id: String::from_utf16_lossy(&id[..end]),
+        }
+    })
 }

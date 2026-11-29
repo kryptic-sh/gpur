@@ -101,10 +101,11 @@ decoding in `parse.rs::telemetry`. What it left:
   pool `proc_mem_bytes` picks. The fan does not depend on the flag: `telemetry`
   reads a zero fan only beside the perf caps' `MaxFanRPM`, which the iGPU
   reports as 0.
-- **Units are inferred, not confirmed under load.** Temperature as tenths of °C,
-  frequencies in Hz and voltage in mV fit the idle readings (51 °C, 909 MHz
-  memory, 699 mV) but have not been compared against Adrenalin's overlay under a
-  GPU load.
+- **Units: temperature confirmed, clocks and voltage inferred.** The kernel's
+  `Temperature` read 46.0 °C beside ADLX's edge temperature of 46.0 °C on the RX
+  7900 XTX (47 against 46 on the iGPU), so it is the edge sensor in tenths of
+  °C. Frequencies in Hz and voltage in mV fit the idle readings (909 MHz memory,
+  699 mV) but have not been compared against ADLX or a load.
 - **Zero handling rests on one machine.** A clock-gated RX 7900 XTX reports 0 Hz
   on every node and 55 mV; each node still publishes `MaxFrequency`, which is
   what makes its zero a reading. No Intel or NVIDIA driver has been checked
@@ -121,6 +122,37 @@ decoding in `parse.rs::telemetry`. What it left:
   on hosted runners; `GPUR_REQUIRE_WINDOWS_TELEMETRY=1` makes the skip a
   failure. The new unsafe code is FFI calls only, which Miri cannot run; the
   decoding it feeds is safe code under unit tests.
+
+## Windows ADLX follow-up — 2026-11-30
+
+Phase 03 of `docs/plan/` shipped as `src/backend/windows/adlx.rs`. What it left:
+
+- **Not read from ADLX:** `power_limit_w` (it would come from the GPU tuning
+  services, whose headers, `IGPUManualPowerTuning*.h`, were not read; whether
+  any version reports a limit in watts rather than an offset is unchecked),
+  `fan_pct` (the performance metrics give RPM and an RPM range, which is not the
+  duty Linux reports), `temp_slowdown_c` and `throttle` (no matching metric in
+  the headers read). ADLX's own edge temperature, clocks and fan RPM duplicate
+  the kernel's and are not read.
+- **`power_w` means two things.** GPU power where ADLX has it (79 to 146 W on
+  the Ryzen iGPU across the session, moving with CPU load, so socket power, as
+  Linux reports for an APU) and total board power where it does not (the RX 7900
+  XTX reports only board power, 13 to 21 W at idle). Board power covers more of
+  the card than Linux's package figure, so a dGPU can read somewhat higher; the
+  two have not been compared on one card.
+- **Two ADLX instances in one process are not guarded.** Production makes one
+  per backend probe. The live tests can make two at once
+  (`live_adlx_matches_every_amd_adapter` beside `probe()` in
+  `live_hardware_identity_and_memory` under `--include-ignored`); whether
+  `ADLXInitialize`/`ADLXTerminate` count references per process is not in the
+  headers read. If they do not, one test's terminate orphans the other's
+  objects.
+- **Bindings rest on the v2.0 headers** read on 2026-11-30 against a 1.4.0.121
+  DLL: base interfaces plus `IADLXGPUMetrics1` for the memory temperature. The
+  `offset_of!` assertions pin each slot to the header index, which guards a
+  typo, not a header change; re-read the headers before using a new slot.
+- **Live coverage:** `live_adlx_matches_every_amd_adapter` in `native.rs`, gated
+  on `GPUR_REQUIRE_AMD_WINDOWS`. FFI only, so no Miri.
 
 ## Windows PCIe link follow-up — 2026-11-30
 

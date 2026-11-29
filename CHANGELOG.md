@@ -17,9 +17,15 @@ and this project adheres to
   engine node), `mem_clock_mhz` and `volt_mv`. Whatever the driver does not
   publish stays empty. A stopped fan reads 0 RPM on a card that reports a top
   fan speed, and a clock-gated engine 0 MHz when it reports a top clock; without
-  those maxima a zero reads as unknown, so an iGPU shows no fan at all. Power in
-  watts and the hotspot and memory temperatures still need the vendor libraries
-  and are not read yet. NVIDIA cards keep coming from NVML.
+  those maxima a zero reads as unknown, so an iGPU shows no fan at all. NVIDIA
+  cards keep coming from NVML.
+- **Power and hotspot and memory temperatures for AMD cards on Windows.** Where
+  the Adrenalin driver ships AMD's ADLX library (`amdadlx64.dll`, loaded at
+  runtime), `power_w`, `temp_junction_c` and `temp_mem_c` now come from it,
+  matched to each adapter by PnP instance ID. `power_w` is the GPU power where
+  the card publishes it, which on an APU covers the whole socket as on Linux,
+  and total board power where it publishes only that (the RX 7900 XTX does), so
+  a dGPU can read somewhat higher than Linux's package figure.
 - **PCIe link generation and width on Windows.** `pcie_gen`, `pcie_width`,
   `pcie_max_gen` and `pcie_max_width` now come from the PCI device properties of
   each adapter's device node, found through its display interface by LUID, so

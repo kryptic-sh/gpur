@@ -6,9 +6,10 @@ the cards and `ctlPowerTelemetryGet` returns GPU and VRAM temperature, energy
 counters (watts as a delta over the poll interval), frequencies, voltage and fan
 speed.
 
-Same shape as phase 03: runtime DLL load, match by PCI location through the
-device node `pcie.rs` resolves, hand-written bindings with layout assertions,
-and a live test gated on `GPUR_REQUIRE_INTEL_WINDOWS`.
+Same shape as `src/backend/windows/adlx.rs`: runtime DLL load, match through the
+device node `pcie.rs` resolves (by PnP instance ID or PCI location, whichever
+IGCL reports), hand-written bindings with layout assertions, and a live test
+gated on `GPUR_REQUIRE_INTEL_WINDOWS`.
 
 **Unverifiable on the development machine**, which has no Intel GPU. Do not
 start it without hardware to run the live test on. Phases 01 and 02 already give

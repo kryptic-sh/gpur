@@ -1,3 +1,4 @@
+use super::adlx::Adlx;
 use super::kmt::KmtAdapter;
 use super::parse::{
     is_integrated, luid_prefix, pid_prefix, proc_mem_bytes, retain_unclaimed, telemetry,
@@ -18,6 +19,7 @@ use windows::Win32::System::Performance::{
 use windows::core::{PCWSTR, w};
 
 const MICROSOFT_BASIC_RENDER: u32 = 0x1414;
+const AMD: u32 = 0x1002;
 
 pub fn probe(claimed: &[u16]) -> Option<Box<dyn GpuBackend>> {
     // Filtered once, here, and never again: `poll` maps adapters onto
@@ -31,14 +33,26 @@ pub fn probe(claimed: &[u16]) -> Option<Box<dyn GpuBackend>> {
     // Opened only for the adapters this backend keeps: a vendor backend's
     // cards would cost a handle and a node probe each for nothing.
     let mut nodes = pcie::nodes();
+    // ADLX only where an AMD adapter is left to serve: it costs a library
+    // load and an initialization on every other machine for nothing.
+    let mut adlx = adapters
+        .iter()
+        .any(|a| a.vendor_id == AMD)
+        .then(Adlx::load)
+        .flatten();
     for a in &mut adapters {
         a.kmt = KmtAdapter::open(a.luid);
         if let Some(i) = nodes.iter().position(|(luid, _)| *luid == a.luid) {
             let node = nodes.swap_remove(i).1;
             // A capability, so read once, as the Linux backends cache it.
             a.pcie_max = node.max();
+            a.adlx_gpu = adlx.as_ref().and_then(|x| x.gpu(node.instance_id()));
             a.pcie = Some(node);
         }
+    }
+    // Unloaded again when no adapter matched one of its GPUs.
+    if adapters.iter().all(|a| a.adlx_gpu.is_none()) {
+        adlx = None;
     }
     let mut query: PDH_HQUERY = Default::default();
     unsafe {
@@ -72,6 +86,7 @@ pub fn probe(claimed: &[u16]) -> Option<Box<dyn GpuBackend>> {
         proc_dedicated,
         proc_shared,
         adapters,
+        adlx,
         last_procs: Vec::new(),
     }))
 }
@@ -98,6 +113,9 @@ struct Adapter {
     pcie: Option<PcieNode>,
     /// The node's maximum link as (gen, lanes), read once in `probe`.
     pcie_max: (Option<u8>, Option<u32>),
+    /// This adapter's index in `PdhBackend::adlx`, matched in `probe` by PnP
+    /// instance ID.
+    adlx_gpu: Option<usize>,
 }
 
 struct PdhBackend {
@@ -108,6 +126,8 @@ struct PdhBackend {
     proc_dedicated: Option<PDH_HCOUNTER>,
     proc_shared: Option<PDH_HCOUNTER>,
     adapters: Vec<Adapter>,
+    /// AMD's library, where an AMD adapter is listed and the driver ships it.
+    adlx: Option<Adlx>,
     /// Built during poll (same PDH collection), served by processes().
     last_procs: Vec<GpuProcess>,
 }
@@ -227,6 +247,11 @@ impl GpuBackend for PdhBackend {
                     .unwrap_or_default();
                 let (pcie_gen, pcie_width) =
                     a.pcie.as_ref().map(PcieNode::current).unwrap_or_default();
+                let vendor = a
+                    .adlx_gpu
+                    .zip(self.adlx.as_ref())
+                    .map(|(i, adlx)| adlx.read(i))
+                    .unwrap_or_default();
                 GpuSnapshot {
                     name: a.name.clone(),
                     // The adapter LUID is the identity Windows itself
@@ -247,6 +272,13 @@ impl GpuBackend for PdhBackend {
                     clock_mhz: kernel.clock_mhz,
                     mem_clock_mhz: kernel.mem_clock_mhz,
                     volt_mv: kernel.volt_mv,
+                    // GPU power where the card publishes it (the APU does, as
+                    // socket power, like Linux's figure for an APU), total
+                    // board power otherwise (the RX 7900 XTX publishes only
+                    // that).
+                    power_w: vendor.power_w.or(vendor.board_power_w),
+                    temp_junction_c: vendor.hotspot_c,
+                    temp_mem_c: vendor.memory_c,
                     pcie_gen,
                     pcie_width,
                     pcie_max_gen: a.pcie_max.0,
@@ -304,6 +336,7 @@ fn enum_adapters() -> Vec<Adapter> {
             kmt: None,
             pcie: None,
             pcie_max: (None, None),
+            adlx_gpu: None,
         });
     }
     out
@@ -351,6 +384,7 @@ mod tests {
             proc_dedicated: None,
             proc_shared: None,
             adapters: Vec::new(),
+            adlx: None,
             last_procs: Vec::new(),
         };
         let error = backend.poll().unwrap_err();
@@ -438,6 +472,65 @@ mod tests {
             }
         }
         assert!(!required || checked > 0, "no adapter to check");
+    }
+
+    /// Every AMD adapter matches an ADLX GPU by PnP instance ID, and what ADLX
+    /// reports for it is in a plausible range. Skips where ADLX does not load,
+    /// which is every machine without an AMD driver; set
+    /// `GPUR_REQUIRE_AMD_WINDOWS=1` on one with it, and a missing library, an
+    /// unmatched AMD adapter, one with no power reading, or no adapter at all
+    /// reporting a hotspot and a memory temperature becomes a failure. The
+    /// temperatures are required of some adapter rather than each, because an
+    /// APU reports neither and the memory heuristic cannot always tell one.
+    #[test]
+    fn live_adlx_matches_every_amd_adapter() {
+        let required = std::env::var_os("GPUR_REQUIRE_AMD_WINDOWS").is_some();
+        let Some(adlx) = Adlx::load() else {
+            assert!(
+                !required,
+                "GPUR_REQUIRE_AMD_WINDOWS is set, but ADLX did not load"
+            );
+            eprintln!("skipping: ADLX did not load");
+            return;
+        };
+        let nodes = pcie::nodes();
+        let mut checked = 0;
+        let (mut hotspot, mut memory) = (false, false);
+        for a in enum_adapters().into_iter().filter(|a| a.vendor_id == AMD) {
+            let Some(gpu) = nodes
+                .iter()
+                .find(|(luid, _)| *luid == a.luid)
+                .and_then(|(_, node)| adlx.gpu(node.instance_id()))
+            else {
+                assert!(!required, "{}: no ADLX GPU matches it", a.name);
+                continue;
+            };
+            let r = adlx.read(gpu);
+            if required {
+                assert!(
+                    r.power_w.or(r.board_power_w).is_some(),
+                    "{}: no power",
+                    a.name
+                );
+            }
+            hotspot |= r.hotspot_c.is_some();
+            memory |= r.memory_c.is_some();
+            for (what, c) in [("hotspot", r.hotspot_c), ("memory", r.memory_c)] {
+                if let Some(c) = c {
+                    assert!(c <= 150.0, "{}: {what} {c} °C", a.name);
+                }
+            }
+            for w in [r.power_w, r.board_power_w].into_iter().flatten() {
+                assert!(w <= 1000.0, "{}: {w} W", a.name);
+            }
+            checked += 1;
+        }
+        assert!(!required || checked > 0, "no AMD adapter to check");
+        assert!(!required || hotspot, "no AMD adapter reports a hotspot");
+        assert!(
+            !required || memory,
+            "no AMD adapter reports a memory temperature"
+        );
     }
 
     #[test]

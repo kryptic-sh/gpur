@@ -34,6 +34,8 @@ mod parse;
 mod win;
 
 #[cfg(windows)]
+mod adlx;
+#[cfg(windows)]
 mod kmt;
 #[cfg(windows)]
 mod pcie;
