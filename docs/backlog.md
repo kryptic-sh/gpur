@@ -97,16 +97,24 @@ decoding in `parse.rs::telemetry`. What it left:
   `D3D12_FEATURE_DATA_ARCHITECTURE::UMA`, which needs a D3D12 device per adapter
   at probe and would wake a sleeping dGPU. Practical effect is small: the iGPU
   shows its carve-out as VRAM and its shared pool as GTT, the same as an AMD APU
-  on Linux; only the "integrated" label and per-process memory pool choice
-  (`proc_mem_bytes`) differ.
+  on Linux. What differs is the "integrated" label and the per-process memory
+  pool `proc_mem_bytes` picks. The fan does not depend on the flag: `telemetry`
+  reads a zero fan only beside the perf caps' `MaxFanRPM`, which the iGPU
+  reports as 0.
 - **Units are inferred, not confirmed under load.** Temperature as tenths of °C,
   frequencies in Hz and voltage in mV fit the idle readings (51 °C, 909 MHz
   memory, 699 mV) but have not been compared against Adrenalin's overlay under a
   GPU load.
-- **Zero handling rests on one card.** A clock-gated RX 7900 XTX reports 0 Hz on
-  every node and 55 mV while its temperature still reads, which is why
-  `telemetry` treats zero clock and fan as a reading once a temperature is
-  present. No Intel or NVIDIA driver has been checked through this path.
+- **Zero handling rests on one machine.** A clock-gated RX 7900 XTX reports 0 Hz
+  on every node and 55 mV; each node still publishes `MaxFrequency`, which is
+  what makes its zero a reading. No Intel or NVIDIA driver has been checked
+  through this path.
+- **Perf caps not read:** `D3DKMT_ADAPTER_PERFDATACAPS::TemperatureMax` (110 on
+  the dGPU, plausibly whole °C) could feed `temp_slowdown_c`, but which sensor
+  it bounds (edge or hotspot) is unknown, so it is left alone.
+- **Runtime power not checked.** Every poll queries the driver for adapter and
+  node perf data. Whether that keeps a hybrid laptop's dGPU out of runtime D3
+  sleep is untested; the development machine is a desktop.
 - **`D3DKMT_ADAPTER_PERFDATA::Power`** is a percentage of the board limit (81 on
   the iGPU, 0 on the dGPU at idle), not watts, and is not read.
 - **Live coverage:** `live_kernel_telemetry_is_plausible` in `native.rs` skips

@@ -52,12 +52,16 @@ pub fn media_engine(kind: &str) -> Option<MediaEngine> {
     }
 }
 
-/// The `D3DKMT_ADAPTER_PERFDATA` fields gpur reads, as the driver fills them.
+/// The adapter perf data fields gpur reads, as the driver fills them: the
+/// readings from `D3DKMT_ADAPTER_PERFDATA` and the one capability from
+/// `D3DKMT_ADAPTER_PERFDATACAPS` that says whether a fan reading means anything.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct AdapterPerf {
     /// Tenths of a degree Celsius.
     pub temperature_dc: u32,
     pub fan_rpm: u32,
+    /// The fan's top speed; 0 when the adapter reports no fan of its own.
+    pub max_fan_rpm: u32,
     pub mem_freq_hz: u64,
 }
 
@@ -65,6 +69,8 @@ pub struct AdapterPerf {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct NodePerf {
     pub freq_hz: u64,
+    /// The node's top clock; 0 when the driver publishes no clock for it.
+    pub max_freq_hz: u64,
     pub voltage_mv: u32,
 }
 
@@ -82,32 +88,33 @@ pub struct Telemetry {
 const HZ_PER_MHZ: u64 = 1_000_000;
 
 /// Decode the kernel's perf data. The driver leaves a field it does not
-/// publish at zero, so zero reads as unknown, except where the same struct
-/// carries a temperature: then the driver is filling it, and a zero is a
-/// reading. A discrete card's fan stops at idle and its engines clock-gate to
-/// 0 Hz between frames (seen on the RX 7900 XTX at idle, every node at 0 while
-/// the temperature still read). An iGPU's fan is the laptop's, never its own,
-/// so its zero stays unknown.
+/// publish at zero, so zero reads as unknown unless the driver also publishes
+/// the matching maximum, which says the field is live:
 ///
-/// The core clock is the fastest node's: every engine node reports a clock,
-/// and an idle copy engine must not hide a busy 3D one.
-pub fn telemetry(adapter: Option<AdapterPerf>, nodes: &[NodePerf], integrated: bool) -> Telemetry {
+/// - The fan reads 0 RPM when stopped, which many cards do at idle; a zero is
+///   a reading when the adapter reports a top fan speed, and unknown when it
+///   reports none (an iGPU, whose fan is the laptop's).
+/// - An engine node clock-gates to 0 Hz between frames (every node of an idle
+///   RX 7900 XTX reads 0); a node's zero is a reading when the same node
+///   publishes a top clock. The core clock is the fastest such node's, so an
+///   idle copy engine cannot hide a busy 3D one.
+///
+/// Memory clock and voltage have maxima in the same structs
+/// (`MaxMemoryFrequency`, `VoltageMax`), but on the development machine the RX
+/// 7900 XTX leaves `MaxMemoryFrequency` at 0 and both cards leave `VoltageMax`
+/// at 0, so they cannot vouch for a zero. No card runs at 0 °C. Their zero
+/// always reads as unknown.
+pub fn telemetry(adapter: Option<AdapterPerf>, nodes: &[NodePerf]) -> Telemetry {
     let nonzero = |v: u64| (v > 0).then_some(v);
     let a = adapter.unwrap_or_default();
-    let filled = a.temperature_dc > 0;
-    let reading = |v: u64| (v > 0 || filled).then_some(v);
     Telemetry {
-        temperature_c: filled.then(|| f64::from(a.temperature_dc) / 10.0),
-        fan_rpm: if integrated {
-            nonzero(u64::from(a.fan_rpm))
-        } else {
-            reading(u64::from(a.fan_rpm))
-        },
+        temperature_c: (a.temperature_dc > 0).then(|| f64::from(a.temperature_dc) / 10.0),
+        fan_rpm: (a.fan_rpm > 0 || a.max_fan_rpm > 0).then_some(u64::from(a.fan_rpm)),
         clock_mhz: nodes
             .iter()
+            .filter(|n| n.freq_hz > 0 || n.max_freq_hz > 0)
             .map(|n| n.freq_hz / HZ_PER_MHZ)
-            .max()
-            .and_then(reading),
+            .max(),
         mem_clock_mhz: nonzero(a.mem_freq_hz / HZ_PER_MHZ),
         volt_mv: nodes
             .iter()
@@ -417,20 +424,23 @@ mod tests {
         let adapter = AdapterPerf {
             temperature_dc: 510,
             fan_rpm: 1066,
+            max_fan_rpm: 3000,
             mem_freq_hz: 909_000_000,
         };
         let nodes = [
             NodePerf {
                 freq_hz: 41_000_000,
+                max_freq_hz: 2_371_000_000,
                 voltage_mv: 699,
             },
             NodePerf {
                 freq_hz: 10_000_000,
+                max_freq_hz: 2_371_000_000,
                 voltage_mv: 700,
             },
         ];
         assert_eq!(
-            telemetry(Some(adapter), &nodes, false),
+            telemetry(Some(adapter), &nodes),
             Telemetry {
                 temperature_c: Some(51.0),
                 fan_rpm: Some(1066),
@@ -441,46 +451,59 @@ mod tests {
         );
     }
 
-    /// An idle dGPU with every engine clock-gated: the temperature proves the
-    /// driver fills the struct, so 0 MHz is the clock, not a missing one.
+    /// An idle dGPU with every engine clock-gated: each node still publishes
+    /// its top clock, so 0 MHz is the clock, not a missing one.
     #[test]
-    fn a_clock_gated_card_reads_zero_mhz() {
-        let idle = AdapterPerf {
-            temperature_dc: 510,
-            mem_freq_hz: 111_000_000,
+    fn a_clock_gated_node_reads_zero_mhz() {
+        let gated = NodePerf {
+            max_freq_hz: 2_371_000_000,
             ..Default::default()
         };
-        let gated = [NodePerf::default(); 8];
-        let t = telemetry(Some(idle), &gated, false);
-        assert_eq!(t.clock_mhz, Some(0));
-        assert_eq!(t.volt_mv, None);
-        // No nodes at all is no clock, however full the adapter struct is.
-        assert_eq!(telemetry(Some(idle), &[], false).clock_mhz, None);
+        assert_eq!(telemetry(None, &[gated; 8]).clock_mhz, Some(0));
+        // A node with no top clock says nothing, whatever the adapter says.
+        let adapter = AdapterPerf {
+            temperature_dc: 510,
+            ..Default::default()
+        };
+        let silent = [NodePerf::default(); 8];
+        assert_eq!(telemetry(Some(adapter), &silent).clock_mhz, None);
+        // A silent node beside a live one is skipped, not read as 0.
+        let live = NodePerf {
+            freq_hz: 600_000_000,
+            ..Default::default()
+        };
+        assert_eq!(
+            telemetry(None, &[NodePerf::default(), live]).clock_mhz,
+            Some(600)
+        );
+        assert_eq!(telemetry(None, &[]).clock_mhz, None);
     }
 
     #[test]
     fn unpublished_kernel_fields_read_unknown() {
-        assert_eq!(telemetry(None, &[], false), Telemetry::default());
+        assert_eq!(telemetry(None, &[]), Telemetry::default());
         assert_eq!(
-            telemetry(Some(AdapterPerf::default()), &[NodePerf::default()], false),
+            telemetry(Some(AdapterPerf::default()), &[NodePerf::default()]),
             Telemetry::default()
         );
     }
 
-    /// A stopped fan is a reading on a discrete card whose driver fills the
-    /// struct, and unknown on an iGPU, which has no fan of its own.
+    /// A stopped fan is a reading on a card that reports a top fan speed, and
+    /// unknown on one that reports none: the Ryzen iGPU on the development
+    /// machine reports 0 of 0 beside a live temperature.
     #[test]
-    fn zero_fan_is_a_reading_only_on_a_reporting_discrete_card() {
-        let idle = AdapterPerf {
+    fn zero_fan_is_a_reading_only_beside_a_top_speed() {
+        let stopped = AdapterPerf {
+            temperature_dc: 510,
+            max_fan_rpm: 3000,
+            ..Default::default()
+        };
+        assert_eq!(telemetry(Some(stopped), &[]).fan_rpm, Some(0));
+        let fanless = AdapterPerf {
             temperature_dc: 460,
             ..Default::default()
         };
-        assert_eq!(telemetry(Some(idle), &[], false).fan_rpm, Some(0));
-        assert_eq!(telemetry(Some(idle), &[], true).fan_rpm, None);
-        assert_eq!(
-            telemetry(Some(AdapterPerf::default()), &[], false).fan_rpm,
-            None
-        );
+        assert_eq!(telemetry(Some(fanless), &[]).fan_rpm, None);
     }
 
     #[test]

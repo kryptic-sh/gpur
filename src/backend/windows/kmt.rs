@@ -4,9 +4,10 @@
 
 use super::parse::{AdapterPerf, NodePerf};
 use windows::Wdk::Graphics::Direct3D::{
-    D3DKMT_ADAPTER_PERFDATA, D3DKMT_CLOSEADAPTER, D3DKMT_NODE_PERFDATA, D3DKMT_OPENADAPTERFROMLUID,
-    D3DKMT_QUERYADAPTERINFO, D3DKMTCloseAdapter, D3DKMTOpenAdapterFromLuid, D3DKMTQueryAdapterInfo,
-    KMTQAITYPE_ADAPTERPERFDATA, KMTQAITYPE_NODEPERFDATA, KMTQUERYADAPTERINFOTYPE,
+    D3DKMT_ADAPTER_PERFDATA, D3DKMT_ADAPTER_PERFDATACAPS, D3DKMT_CLOSEADAPTER,
+    D3DKMT_NODE_PERFDATA, D3DKMT_OPENADAPTERFROMLUID, D3DKMT_QUERYADAPTERINFO, D3DKMTCloseAdapter,
+    D3DKMTOpenAdapterFromLuid, D3DKMTQueryAdapterInfo, KMTQAITYPE_ADAPTERPERFDATA,
+    KMTQAITYPE_ADAPTERPERFDATA_CAPS, KMTQAITYPE_NODEPERFDATA, KMTQUERYADAPTERINFOTYPE,
 };
 use windows::Win32::Foundation::LUID;
 
@@ -15,21 +16,19 @@ use windows::Win32::Foundation::LUID;
 /// driver that never refuses one.
 const MAX_NODES: u32 = 64;
 
-mod sealed {
-    pub trait Sealed {}
-    impl Sealed for super::D3DKMT_ADAPTER_PERFDATA {}
-    impl Sealed for super::D3DKMT_NODE_PERFDATA {}
-}
-
-/// A `D3DKMTQueryAdapterInfo` output struct, tied to the query kind that
-/// fills it. Sealed: the kernel writes `size_of::<Self>()` bytes into it, so
-/// only the `#[repr(C)]` structs that kind documents may implement it.
-trait AdapterInfo: sealed::Sealed + Copy {
+/// A `D3DKMTQueryAdapterInfo` output struct and the query kind that fills it.
+/// Private to this module, which implements it only for the `#[repr(C)]`
+/// struct each kind documents; `query` passes `size_of::<Self>()` itself.
+trait AdapterInfo {
     const KIND: KMTQUERYADAPTERINFOTYPE;
 }
 
 impl AdapterInfo for D3DKMT_ADAPTER_PERFDATA {
     const KIND: KMTQUERYADAPTERINFOTYPE = KMTQAITYPE_ADAPTERPERFDATA;
+}
+
+impl AdapterInfo for D3DKMT_ADAPTER_PERFDATACAPS {
+    const KIND: KMTQUERYADAPTERINFOTYPE = KMTQAITYPE_ADAPTERPERFDATA_CAPS;
 }
 
 impl AdapterInfo for D3DKMT_NODE_PERFDATA {
@@ -40,6 +39,9 @@ impl AdapterInfo for D3DKMT_NODE_PERFDATA {
 pub struct KmtAdapter {
     handle: u32,
     nodes: u32,
+    /// The fan's top speed from the perf caps, read once at open; 0 when the
+    /// adapter reports no fan or no caps.
+    max_fan_rpm: u32,
 }
 
 impl KmtAdapter {
@@ -55,22 +57,24 @@ impl KmtAdapter {
         let mut adapter = KmtAdapter {
             handle: open.hAdapter,
             nodes: 0,
+            max_fan_rpm: 0,
         };
         adapter.nodes = (0..MAX_NODES)
             .take_while(|&n| adapter.node(n).is_some())
             .count() as u32;
+        adapter.max_fan_rpm = adapter
+            .query(D3DKMT_ADAPTER_PERFDATACAPS::default())
+            .map_or(0, |caps| caps.MaxFanRPM);
         Some(adapter)
     }
 
     /// Adapter-wide perf data, `None` when the driver does not support it.
     pub fn adapter_perf(&self) -> Option<AdapterPerf> {
-        let raw = self.query(D3DKMT_ADAPTER_PERFDATA {
-            PhysicalAdapterIndex: 0,
-            ..Default::default()
-        })?;
+        let raw = self.query(D3DKMT_ADAPTER_PERFDATA::default())?;
         Some(AdapterPerf {
             temperature_dc: raw.Temperature,
             fan_rpm: raw.FanRPM,
+            max_fan_rpm: self.max_fan_rpm,
             mem_freq_hz: raw.MemoryFrequency,
         })
     }
@@ -83,17 +87,18 @@ impl KmtAdapter {
     fn node(&self, ordinal: u32) -> Option<NodePerf> {
         let raw = self.query(D3DKMT_NODE_PERFDATA {
             NodeOrdinal: ordinal,
-            PhysicalAdapterIndex: 0,
             ..Default::default()
         })?;
         Some(NodePerf {
             freq_hz: raw.Frequency,
+            max_freq_hz: raw.MaxFrequency,
             voltage_mv: raw.Voltage,
         })
     }
 
-    /// Run `T`'s query with `input` as the in/out buffer. The size passed is
-    /// always `T`'s own, and `T::KIND` is the kind that fills a `T`.
+    /// Run `T`'s query with `input` as the in/out buffer. Every struct here
+    /// carries a `PhysicalAdapterIndex`, which `Default` leaves at 0, the
+    /// first physical adapter.
     fn query<T: AdapterInfo>(&self, mut input: T) -> Option<T> {
         let mut info = D3DKMT_QUERYADAPTERINFO {
             hAdapter: self.handle,

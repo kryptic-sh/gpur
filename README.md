@@ -148,7 +148,7 @@ meters, waveform gradients, and highlights all derive from the palette.
 | nvml    | Linux, Windows | NVML (dynamic load)                | done   |
 | amdgpu  | Linux          | sysfs `/sys/class/drm` + fdinfo    | done   |
 | intel   | Linux          | i915/xe fdinfo + hwmon + PCI sysfs | beta   |
-| pdh     | Windows        | GPU Engine/Adapter Memory + DXGI   | done   |
+| pdh     | Windows        | PDH counters + DXGI + D3DKMT       | done   |
 | ioaccel | macOS          | IOAccelerator PerfStats (IOKit)    | beta   |
 | mock    | all            | deterministic waves (`--mock`)     | done   |
 
@@ -200,9 +200,11 @@ host RAM it spilled into across PCIe — beside it, while an iGPU, an APU and an
 Apple Silicon part are all metering RAM whatever field their driver publishes it
 through.
 
-PDH is the vendor-generic Windows backend (Task Manager's counters) and reports
-utilization, memory, and split encode/decode for every adapter no vendor backend
-already claimed.
+PDH is the vendor-generic Windows backend, built on the same sources as Task
+Manager: its performance counters for utilization, memory and media engines, and
+the kernel's adapter perf data for temperature, fan, core and memory clock and
+voltage. It covers every adapter no vendor backend already claimed, and shows
+whichever of those readings the display driver publishes.
 
 Backend poll failures degrade gracefully: the last snapshot stays on screen with
 a header warning until polling recovers — a driver reset won't kill the monitor.
@@ -212,13 +214,13 @@ enough, and the PCIe caption flags a link running below its maximum
 (`PCIe 3.0@8x (max 4.0@16x)`) — a classic symptom of a bad riser or wrong slot.
 
 Encoder/decoder activity shows in each card: split `enc`/`dec` on NVIDIA and
-Windows, unified `video` on Intel, and on AMD the unified figure plus the
-`enc`/`dec` split where amdgpu names those rings separately. A red throttle
-badge appears when the GPU is thermal- or power-limited (real reasons on NVIDIA,
-at-limit heuristic on AMD).
+Windows, unified `video` on Intel and on AMD under Windows, and on AMD the
+unified figure plus the `enc`/`dec` split where amdgpu names those rings
+separately. A red throttle badge appears when the GPU is thermal- or
+power-limited (real reasons on NVIDIA, at-limit heuristic on AMD).
 
-Planned depth: Apple temperature/power (SMC/IOReport), Windows AMD ADLX
-(temps/fans/clocks).
+Planned depth: Apple temperature/power (SMC/IOReport), Windows PCIe link, and
+Windows AMD ADLX (power, hotspot and memory temperatures).
 
 ## Current limitations
 

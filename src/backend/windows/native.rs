@@ -7,6 +7,7 @@ use crate::backend::{GpuBackend, GpuProcess, GpuSnapshot, ProcKind, clamp_pct};
 use anyhow::{Context, Result};
 use std::collections::HashMap;
 use std::hash::Hash;
+use windows::Win32::Foundation::LUID;
 use windows::Win32::Graphics::Dxgi::{
     CreateDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, IDXGIFactory1,
 };
@@ -22,9 +23,14 @@ pub fn probe(claimed: &[u16]) -> Option<Box<dyn GpuBackend>> {
     // snapshot indices positionally and its contract is that the order is
     // stable across calls, so recomputing the set per poll would shift the
     // device list under the user whenever a vendor backend blinked.
-    let adapters = retain_unclaimed(enum_adapters(), claimed, |a| a.vendor_id);
+    let mut adapters = retain_unclaimed(enum_adapters(), claimed, |a| a.vendor_id);
     if adapters.is_empty() {
         return None;
+    }
+    // Opened only for the adapters this backend keeps: a vendor backend's
+    // cards would cost a handle and a node probe each for nothing.
+    for a in &mut adapters {
+        a.kmt = KmtAdapter::open(a.luid);
     }
     let mut query: PDH_HQUERY = Default::default();
     unsafe {
@@ -75,7 +81,9 @@ struct Adapter {
     /// spill into, which is what `gtt_*` means elsewhere.
     shared_total: u64,
     integrated: bool,
-    /// Kernel telemetry handle; `None` when the kernel refused the LUID.
+    luid: LUID,
+    /// Kernel telemetry handle, opened in `probe`; `None` when the kernel
+    /// refused the LUID.
     kmt: Option<KmtAdapter>,
 }
 
@@ -202,7 +210,7 @@ impl GpuBackend for PdhBackend {
                 let kernel = a
                     .kmt
                     .as_ref()
-                    .map(|k| telemetry(k.adapter_perf(), &k.node_perf(), a.integrated))
+                    .map(|k| telemetry(k.adapter_perf(), &k.node_perf()))
                     .unwrap_or_default();
                 GpuSnapshot {
                     name: a.name.clone(),
@@ -273,7 +281,8 @@ fn enum_adapters() -> Vec<Adapter> {
             },
             shared_total: desc.SharedSystemMemory as u64,
             integrated,
-            kmt: KmtAdapter::open(desc.AdapterLuid),
+            luid: desc.AdapterLuid,
+            kmt: None,
         });
     }
     out
@@ -330,43 +339,45 @@ mod tests {
                 .contains(&format!("0x{PDH_INVALID_HANDLE:08x}"))
         );
     }
-    /// Every adapter whose driver publishes kernel perf data reports a
-    /// temperature and a core clock in a physically plausible range. It
-    /// skips where no adapter does, which is every hosted runner; set
-    /// `GPUR_REQUIRE_WINDOWS_TELEMETRY=1` on a machine whose driver is known to
-    /// publish it, and the skip becomes a failure.
+
+    /// Every reading the kernel publishes on this machine is in a physically
+    /// plausible range. Adapters whose driver publishes nothing are skipped,
+    /// which on a hosted runner is all of them (DXGI lists only the filtered
+    /// Basic Render adapter there). Set `GPUR_REQUIRE_WINDOWS_TELEMETRY=1` on a
+    /// machine whose driver is known to publish perf data, and an adapter
+    /// reporting no temperature or no core clock becomes a failure.
     #[test]
     fn live_kernel_telemetry_is_plausible() {
-        let adapters = enum_adapters();
-        let reporting: Vec<_> = adapters
-            .iter()
-            .filter_map(|a| {
-                let k = a.kmt.as_ref()?;
-                let t = telemetry(k.adapter_perf(), &k.node_perf(), a.integrated);
-                t.temperature_c.is_some().then_some((a, t))
-            })
-            .collect();
-        if reporting.is_empty() {
-            assert!(
-                std::env::var_os("GPUR_REQUIRE_WINDOWS_TELEMETRY").is_none(),
-                "GPUR_REQUIRE_WINDOWS_TELEMETRY is set, but no adapter publishes \
-                 kernel perf data"
-            );
-            eprintln!("skipping: no adapter publishes kernel perf data");
-            return;
-        }
-        for (a, t) in reporting {
-            let temp = t.temperature_c.unwrap();
-            assert!((1.0..=125.0).contains(&temp), "{}: {temp} °C", a.name);
+        let required = std::env::var_os("GPUR_REQUIRE_WINDOWS_TELEMETRY").is_some();
+        let mut checked = 0;
+        for a in enum_adapters() {
+            let Some(k) = KmtAdapter::open(a.luid) else {
+                assert!(!required, "{}: the kernel refused its LUID", a.name);
+                continue;
+            };
+            let t = telemetry(k.adapter_perf(), &k.node_perf());
+            if required {
+                assert!(t.temperature_c.is_some(), "{}: no temperature", a.name);
+                assert!(t.clock_mhz.is_some(), "{}: no core clock", a.name);
+            }
+            if let Some(temp) = t.temperature_c {
+                assert!((1.0..=125.0).contains(&temp), "{}: {temp} °C", a.name);
+            }
             // 0 is a clock-gated engine, which an idle card reports often.
-            let clock = t.clock_mhz.expect("a reporting adapter has a clock");
-            assert!(clock <= 5000, "{}: {clock} MHz", a.name);
+            if let Some(clock) = t.clock_mhz {
+                assert!(clock <= 5000, "{}: {clock} MHz", a.name);
+            }
             // A clock-gated RX 7900 XTX reads as low as 55 mV, so only the
             // ceiling bounds it; zero already decodes as unknown.
             if let Some(mv) = t.volt_mv {
                 assert!(mv <= 2000, "{}: {mv} mV", a.name);
             }
+            if let Some(rpm) = t.fan_rpm {
+                assert!(rpm <= 10_000, "{}: {rpm} RPM", a.name);
+            }
+            checked += 1;
         }
+        assert!(!required || checked > 0, "no adapter to check");
     }
 
     #[test]

@@ -15,10 +15,11 @@ and this project adheres to
   (`D3DKMTQueryAdapterInfo`, the source of Task Manager's GPU temperature) for
   every adapter it lists: `temperature_c`, `fan_rpm`, `clock_mhz` (the fastest
   engine node), `mem_clock_mhz` and `volt_mv`. Whatever the driver does not
-  publish stays empty. A clock-gated idle card reads 0 MHz and a stopped fan 0
-  RPM rather than nothing, since the same struct carries a live temperature.
-  Power in watts and the hotspot and memory temperatures still need the vendor
-  libraries and are not read yet. NVIDIA cards keep coming from NVML.
+  publish stays empty. A stopped fan reads 0 RPM on a card that reports a top
+  fan speed, and a clock-gated engine 0 MHz when it reports a top clock; without
+  those maxima a zero reads as unknown, so an iGPU shows no fan at all. Power in
+  watts and the hotspot and memory temperatures still need the vendor libraries
+  and are not read yet. NVIDIA cards keep coming from NVML.
 - **The spill pool of a discrete card on Windows.** `gtt_used_bytes` and
   `gtt_total_bytes` now carry the shared system memory a discrete adapter has
   mapped, shown beside the VRAM meter as on Linux.
