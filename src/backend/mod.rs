@@ -49,6 +49,10 @@ pub struct GpuSnapshot {
     pub vram_used_bytes: Option<u64>,
     pub vram_total_bytes: Option<u64>,
     pub temperature_c: Option<f64>,
+    /// `temperature_c` is the CPU package sensor of the die an integrated GPU
+    /// shares, not a sensor of the GPU's own: CPU load moves it too. The UI
+    /// labels it so it does not read as the GPU's temperature.
+    pub temp_is_package: bool,
     /// Temperature at which the card begins hardware throttling, when the
     /// driver publishes a threshold — what the TEMP meter's warn/crit scale keys
     /// on, so a laptop GPU throttling at 87 °C and a workstation card rated to
@@ -181,7 +185,7 @@ impl GpuSnapshot {
 }
 
 /// Collapse throttle-reason fragments into a `+`-joined label, or None when
-/// nothing throttled. Shared by the nvidia and amdgpu backends.
+/// nothing throttled. Shared by the vendor backends that report reasons.
 pub fn join_throttle(parts: &[&str]) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join("+"))
 }

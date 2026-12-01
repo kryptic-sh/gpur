@@ -4,9 +4,14 @@
 //! the way nvtop does it: aggregate per-client fdinfo engine counters across
 //! all processes each poll (i915: busy-ns deltas; xe: cycles ratios). That
 //! means the same scan feeds both the device gauges and the process table.
-//! Power comes from the hwmon cumulative energy counter delta.
+//! Power comes from the hwmon cumulative energy counter delta on a discrete
+//! card, and from the RAPL graphics plane on an iGPU, which has no hwmon of
+//! its own; see `host`.
 
 use super::GpuBackend;
+
+#[cfg(target_os = "linux")]
+mod host;
 
 pub fn probe() -> Option<Box<dyn GpuBackend>> {
     #[cfg(target_os = "linux")]
@@ -25,11 +30,12 @@ pub(crate) fn claimed_ids(drm: &str) -> Vec<String> {
 
 #[cfg(target_os = "linux")]
 mod linux_impl {
+    use super::host::{self, HostSensors, RaplDomain};
     use crate::backend::linux::{
         self, ClientSample, FdClient, ProcSnapshot, SweepCursor, SweepDevice, card_name,
         cards_with_driver, hwmon_power_limit_w, hwmon_temp_c, pdev_of, read_u64,
     };
-    use crate::backend::{GpuBackend, GpuProcess, GpuSnapshot, clamp_pct};
+    use crate::backend::{GpuBackend, GpuProcess, GpuSnapshot, clamp_pct, join_throttle};
     use anyhow::Result;
     use std::collections::{HashMap, HashSet};
     use std::path::{Path, PathBuf};
@@ -45,9 +51,16 @@ mod linux_impl {
     /// backend keeps between polls (the per-client counter maps), which a
     /// `Box<dyn GpuBackend>` cannot reach.
     fn backend() -> Option<IntelBackend> {
-        let devices = scan("/sys/class/drm");
+        let mut devices = scan("/sys/class/drm");
         if devices.is_empty() {
             return None;
+        }
+        // A machine has one CPU package to charge, so one device gets it.
+        if let Some(d) = devices.iter_mut().find(|d| shares_the_package(d)) {
+            d.host = Some(HostSensors::discover(
+                Path::new(host::HWMON_ROOT),
+                Path::new(host::POWERCAP_ROOT),
+            ));
         }
         Some(IntelBackend {
             devices,
@@ -84,6 +97,9 @@ mod linux_impl {
         /// scan rather than re-read every poll.
         pcie_max_gen: Option<u8>,
         pcie_max_width: Option<u32>,
+        /// The CPU package's temperature and graphics power plane, for the
+        /// iGPU that has no sensors of its own; see `shares_the_package`.
+        host: Option<HostSensors>,
     }
 
     struct IntelBackend {
@@ -154,6 +170,15 @@ mod linux_impl {
                 .enumerate()
                 .map(|(i, d)| {
                     let h = d.hwmon.as_deref();
+                    let own_temp = hwmon_temp_c(h);
+                    // The shared package reading, only where the card has no
+                    // sensor of its own.
+                    let pkg_temp = match (own_temp, d.host.as_ref()) {
+                        (None, Some(sensors)) => sensors
+                            .temperature_c()
+                            .map(|t| (t, sensors.pkg_temp_crit_c)),
+                        _ => None,
+                    };
                     let power_w = powers[i];
                     let (pcie_gen, pcie_width) = linux::pcie_current_link(&d.dev);
                     // Whether the sweep could see this device's clients at all;
@@ -171,7 +196,7 @@ mod linux_impl {
                         video_util_pct: s.video_util.get(&i).copied().map(clamp_pct),
                         enc_util_pct: None,
                         dec_util_pct: None,
-                        throttle: None,
+                        throttle: gt_throttle(d),
                         // Summed client-resident device-local memory. Only
                         // meaningful where a local pool exists at all: an iGPU
                         // has none, and reporting 0 there would claim an empty
@@ -181,7 +206,11 @@ mod linux_impl {
                             .and_then(|_| attributed_sum(attributed, s.local_mem.get(&i).copied())),
                         // None, never 0: mainline i915 publishes no total.
                         vram_total_bytes: d.vram_total,
-                        temperature_c: hwmon_temp_c(h),
+                        temperature_c: own_temp.or(pkg_temp.map(|(t, _)| t)),
+                        temp_is_package: pkg_temp.is_some(),
+                        // TjMax of the package an iGPU shares; discrete
+                        // cards publish no threshold.
+                        temp_slowdown_c: pkg_temp.and_then(|(_, crit)| crit),
                         power_w,
                         power_limit_w: hwmon_power_limit_w(h),
                         fan_pct: None,
@@ -318,28 +347,68 @@ mod linux_impl {
             };
         }
 
-        /// Watts from the hwmon cumulative energy counter (µJ) delta, with a
-        /// fall-back to the instantaneous power file where present.
+        /// Watts for device `i`: the hwmon cumulative energy counter (µJ)
+        /// delta, with a fall-back to the instantaneous power file where
+        /// present; on an iGPU, the RAPL graphics plane's counter delta.
         fn power_w(&mut self, i: usize, now: Instant) -> Option<f64> {
-            let h = self.devices[i].hwmon.as_deref()?;
-            if let Some(uj) = read_u64(&h.join("energy1_input")) {
-                let prev = self.energy_state.insert(i, (uj, now));
-                if let Some((prev_uj, prev_at)) = prev {
-                    let secs = now.duration_since(prev_at).as_secs_f64();
-                    if secs > 0.0 && uj >= prev_uj {
-                        return Some((uj - prev_uj) as f64 / 1e6 / secs);
-                    }
+            let d = &self.devices[i];
+            if let Some(h) = d.hwmon.as_deref() {
+                let uj = read_u64(&h.join("energy1_input"));
+                if uj.is_some() {
+                    return energy_w(&mut self.energy_state, i, uj, None, now);
                 }
-                return None; // first sample: no delta yet
+                // The energy counter was unreadable this poll (a transient
+                // sensor outage). `energy_w` drops the baseline, which spans
+                // an unknown interval; the instantaneous fallback below,
+                // where present, is the honest figure.
+                energy_w(&mut self.energy_state, i, None, None, now);
+                return read_u64(&h.join("power1_input")).map(|v| v as f64 / 1e6);
             }
-            // The energy counter was unreadable this poll (a transient sensor
-            // outage). The stored baseline, if any, spans an unknown interval —
-            // keeping it would report average power over the whole outage on the next
-            // good read. Drop it so the next delta covers exactly one interval; the
-            // instantaneous fallback below, where present, is the honest figure.
-            self.energy_state.remove(&i);
-            read_u64(&h.join("power1_input")).map(|v| v as f64 / 1e6)
+            let RaplDomain { energy, range_uj } = d.host.as_ref()?.gpu_energy.as_ref()?;
+            let uj = read_u64(energy);
+            energy_w(&mut self.energy_state, i, uj, *range_uj, now)
         }
+    }
+
+    /// The most a wrapped energy counter may imply, in watts, before the step
+    /// back is taken for a reset instead. Well above any single GPU's draw,
+    /// and far below what a reset read as a wrap reports.
+    const MAX_WRAP_W: f64 = 1000.0;
+
+    /// Watts from a cumulative energy counter (µJ) read at `now`, against the
+    /// previous reading kept in `state[i]`.
+    ///
+    /// The first reading has no delta yet and reports None. An unreadable one
+    /// drops the baseline: keeping it would report average power over the
+    /// whole outage on the next good read, so the next delta covers exactly
+    /// one interval instead. `range_uj` is where the counter wraps back to 0
+    /// (RAPL's `max_energy_range_uj`). A counter that went backwards is a
+    /// reset rather than a wrap where no range is known, or where reading it
+    /// as a wrap would mean drawing more than `MAX_WRAP_W`: a reset (across a
+    /// suspend, which `Instant` does not count) and a wrap differ only in how
+    /// much energy they imply, and a reset read as a wrap reports kilowatts.
+    /// A reset reports None and becomes the new baseline.
+    fn energy_w(
+        state: &mut HashMap<usize, (u64, Instant)>,
+        i: usize,
+        uj: Option<u64>,
+        range_uj: Option<u64>,
+        now: Instant,
+    ) -> Option<f64> {
+        let Some(uj) = uj else {
+            state.remove(&i);
+            return None;
+        };
+        let (prev_uj, prev_at) = state.insert(i, (uj, now))?;
+        let secs = now.duration_since(prev_at).as_secs_f64();
+        let delta = match uj.checked_sub(prev_uj) {
+            Some(d) => d,
+            None => {
+                let wrapped = range_uj?.checked_sub(prev_uj)? + uj;
+                (wrapped as f64 / 1e6 / secs <= MAX_WRAP_W).then_some(wrapped)?
+            }
+        };
+        (secs > 0.0).then(|| delta as f64 / 1e6 / secs)
     }
 
     /// A per-device sum from the fdinfo sweep, but only where the sweep was in
@@ -457,9 +526,69 @@ mod linux_impl {
                     vram_total,
                     pcie_max_gen,
                     pcie_max_width,
+                    host: None,
                 })
             })
             .collect()
+    }
+
+    /// The iGPU, which reads its temperature and power from the CPU package
+    /// it shares. Intel puts it on the root bus (`00:02.0`), where no discrete
+    /// card sits, and i915 and xe register hwmon for discrete cards only.
+    /// Either test alone holds on today's parts; together they keep a dGPU
+    /// from ever being charged the package's sensors.
+    fn shares_the_package(d: &IntelDevice) -> bool {
+        d.hwmon.is_none() && d.pdev.as_deref().and_then(|p| p.split(':').nth(1)) == Some("00")
+    }
+
+    /// The GT's active frequency-throttle reasons as one label. i915 keeps
+    /// them as `gt/gt0/throttle_reason_*` on the card dir, xe as
+    /// `tile0/gt0/freq0/throttle/reason_*` on the device; each reads 1 while
+    /// active. `status` is the OR of the others and adds nothing.
+    fn gt_throttle(d: &IntelDevice) -> Option<String> {
+        if d.driver == "xe" {
+            throttle_label(&d.dev.join("tile0/gt0/freq0/throttle"), "reason_")
+        } else {
+            throttle_label(&d.card.join("gt/gt0"), "throttle_reason_")
+        }
+    }
+
+    fn throttle_label(dir: &Path, prefix: &str) -> Option<String> {
+        let active: Vec<String> = std::fs::read_dir(dir)
+            .ok()?
+            .flatten()
+            .filter_map(|e| {
+                let name = e.file_name();
+                let reason = name.to_str()?.strip_prefix(prefix)?;
+                (reason != "status" && read_u64(&e.path()).is_some_and(|v| v != 0))
+                    .then(|| reason.to_string())
+            })
+            .collect();
+        let mut parts: Vec<&str> = active.iter().map(|r| reason_label(r)).collect();
+        // thermal and power-limit in NVIDIA's order, then current-limit,
+        // then the rest.
+        const ORDER: [&str; 3] = ["thermal", "power-limit", "current-limit"];
+        let rank = |p: &str| ORDER.iter().position(|k| *k == p).unwrap_or(ORDER.len());
+        parts.sort_unstable_by_key(|p| (rank(p), *p));
+        parts.dedup();
+        join_throttle(&parts)
+    }
+
+    /// The GT's reason names in the words the other backends use where they
+    /// share a meaning. `ratl` is the running-average thermal limit;
+    /// `prochot` is the PROCHOT# signal, asserted on overheating, though a
+    /// voltage regulator or the embedded controller can raise it too;
+    /// `pl1`/`pl2`/`pl4` are the package power limits; `vr_tdc` is the
+    /// voltage regulator's current limit. A reason a newer kernel adds shows
+    /// under its own name.
+    fn reason_label(reason: &str) -> &str {
+        match reason {
+            "prochot" | "ratl" => "thermal",
+            r if r.contains("thermal") => "thermal",
+            r if r.starts_with("pl") => "power-limit",
+            "vr_tdc" => "current-limit",
+            other => other,
+        }
     }
 
     /// Current graphics clock: i915 keeps it on the card dir, xe under gt0.
@@ -749,29 +878,9 @@ drm-resident-gtt:\t1024 KiB
         #[test]
         fn an_unreadable_energy_counter_drops_the_power_baseline() {
             let h = testing::Sandbox::new("intel-power-outage");
-            let dev = IntelDevice {
-                name: "test".into(),
-                card: h.join("drm/card0"),
-                dev: h.join("pci/0000:00:02.0"),
-                hwmon: Some(h.to_path_buf()),
-                pdev: Some("0000:00:02.0".into()),
-                driver: "i915".into(),
-                vram_total: None,
-                discrete: false,
-                pcie_max_gen: None,
-                pcie_max_width: None,
-            };
-            let mut b = IntelBackend {
-                devices: vec![dev],
-                sys_mem_total: None,
-                i915_state: HashMap::new(),
-                xe_state: HashMap::new(),
-                energy_state: HashMap::new(),
-                cursor: SweepCursor::on(Arc::clone(&ProcScanner::detached())),
-                buckets: IntelBuckets::default(),
-                last_procs: Vec::new(),
-                driver: std::sync::OnceLock::new(),
-            };
+            let mut dev = test_device(&h, "0000:00:02.0", "i915");
+            dev.hwmon = Some(h.to_path_buf());
+            let mut b = test_backend(dev);
             let t0 = Instant::now();
 
             // First reading seeds the baseline: no delta yet.
@@ -801,6 +910,259 @@ drm-resident-gtt:\t1024 KiB
             fs::write(h.join("energy1_input"), "2500000\n").unwrap();
             let w = b.power_w(0, t0 + Duration::from_secs(4)).unwrap();
             assert!((w - 0.5).abs() < 1e-9, "expected 0.5 W, got {w}");
+        }
+
+        /// A device under `root` with no hwmon and no host sensors.
+        fn test_device(root: &Path, pdev: &str, driver: &str) -> IntelDevice {
+            IntelDevice {
+                name: "test".into(),
+                card: root.join("drm/card0"),
+                dev: root.join("pci").join(pdev),
+                hwmon: None,
+                pdev: Some(pdev.into()),
+                driver: driver.into(),
+                vram_total: None,
+                discrete: false,
+                pcie_max_gen: None,
+                pcie_max_width: None,
+                host: None,
+            }
+        }
+
+        fn test_backend(dev: IntelDevice) -> IntelBackend {
+            IntelBackend {
+                devices: vec![dev],
+                sys_mem_total: None,
+                i915_state: HashMap::new(),
+                xe_state: HashMap::new(),
+                energy_state: HashMap::new(),
+                cursor: SweepCursor::on(Arc::clone(&ProcScanner::detached())),
+                buckets: IntelBuckets::default(),
+                last_procs: Vec::new(),
+                driver: std::sync::OnceLock::new(),
+            }
+        }
+
+        /// RAPL's counter wraps at `max_energy_range_uj`; a wrap is one more
+        /// interval, not a reset.
+        #[test]
+        fn an_energy_counter_that_wraps_at_its_range_keeps_measuring() {
+            let mut st = HashMap::new();
+            let t0 = Instant::now();
+            let t1 = t0 + Duration::from_secs(1);
+            assert_eq!(
+                energy_w(&mut st, 0, Some(999_000_000), Some(1_000_000_000), t0),
+                None
+            );
+            // 1 J to the wrap point, 2 J past it: 3 W over the second.
+            let w = energy_w(&mut st, 0, Some(2_000_000), Some(1_000_000_000), t1).unwrap();
+            assert!(
+                (w - 3.0).abs() < 1e-9,
+                "expected 3 W across the wrap, got {w}"
+            );
+        }
+
+        /// A RAPL counter reset (across a suspend, which `Instant` does not
+        /// count) steps back like a wrap; read as one, it reports kilowatts.
+        /// Both halves of the range: a reset from below the midpoint and
+        /// from above it, where a guard on the wrap's share of the range
+        /// lets it through.
+        #[test]
+        fn a_reset_with_a_known_range_is_not_read_as_a_wrap() {
+            // This machine's `max_energy_range_uj`.
+            let range = Some(262_143_328_850);
+            for prev in [40_000_000_000, 200_000_000_000] {
+                let mut st = HashMap::new();
+                let t0 = Instant::now();
+                assert_eq!(energy_w(&mut st, 0, Some(prev), range, t0), None);
+                let t1 = t0 + Duration::from_secs(1);
+                assert_eq!(energy_w(&mut st, 0, Some(1_000), range, t1), None, "{prev}");
+                let t2 = t1 + Duration::from_secs(1);
+                let w = energy_w(&mut st, 0, Some(501_000), range, t2).unwrap();
+                assert!((w - 0.5).abs() < 1e-9, "expected 0.5 W, got {w}");
+            }
+        }
+
+        /// hwmon publishes no range, so a counter that went backwards there
+        /// was reset; reporting a figure would invent one.
+        #[test]
+        fn a_counter_that_goes_backwards_without_a_range_is_a_reset() {
+            let mut st = HashMap::new();
+            let t0 = Instant::now();
+            assert_eq!(energy_w(&mut st, 0, Some(5_000_000), None, t0), None);
+            let t1 = t0 + Duration::from_secs(1);
+            assert_eq!(energy_w(&mut st, 0, Some(1_000_000), None, t1), None);
+            // The reset reading is the new baseline.
+            let t2 = t1 + Duration::from_secs(1);
+            let w = energy_w(&mut st, 0, Some(1_500_000), None, t2).unwrap();
+            assert!((w - 0.5).abs() < 1e-9, "expected 0.5 W, got {w}");
+        }
+
+        /// An iGPU's power is the RAPL graphics plane; a counter this user
+        /// cannot read (the kernel default) is unknown, never 0 W.
+        #[test]
+        fn an_igpu_reads_power_from_the_rapl_graphics_plane() {
+            let root = testing::Sandbox::new("intel-rapl-power");
+            let energy = root.join("energy_uj");
+            let mut dev = test_device(&root, "0000:00:02.0", "i915");
+            dev.host = Some(HostSensors {
+                gpu_energy: Some(RaplDomain {
+                    energy: energy.clone(),
+                    range_uj: Some(262_143_328_850),
+                }),
+                ..HostSensors::default()
+            });
+            let mut b = test_backend(dev);
+            let t0 = Instant::now();
+
+            assert_eq!(b.power_w(0, t0), None, "unreadable counter");
+            fs::write(&energy, "10000000\n").unwrap();
+            assert_eq!(b.power_w(0, t0), None, "first sample");
+            fs::write(&energy, "14000000\n").unwrap();
+            let w = b.power_w(0, t0 + Duration::from_secs(2)).unwrap();
+            assert!((w - 2.0).abs() < 1e-9, "expected 2 W, got {w}");
+
+            // No host sensors and no hwmon: nothing to read.
+            let mut b = test_backend(test_device(&root, "0000:00:02.0", "i915"));
+            assert_eq!(b.power_w(0, t0), None);
+        }
+
+        /// The `pkg` flag marks the reading the package supplied, not the
+        /// device the package's sensors were attached to: with no coretemp
+        /// there is no reading, and nothing to label.
+        #[test]
+        fn the_package_flag_follows_the_reading_not_the_attachment() {
+            let root = testing::Sandbox::new("intel-pkg-flag");
+            let input = root.join("temp1_input");
+            let mut dev = test_device(&root, "0000:00:02.0", "i915");
+            dev.host = Some(HostSensors {
+                pkg_temp: Some(input.clone()),
+                pkg_temp_crit_c: Some(100.0),
+                gpu_energy: None,
+            });
+            let mut b = test_backend(dev);
+
+            let g = &b.poll().unwrap()[0];
+            assert_eq!(
+                (g.temperature_c, g.temp_is_package, g.temp_slowdown_c),
+                (None, false, None)
+            );
+
+            fs::write(&input, "84000\n").unwrap();
+            let g = &b.poll().unwrap()[0];
+            assert_eq!(
+                (g.temperature_c, g.temp_is_package, g.temp_slowdown_c),
+                (Some(84.0), true, Some(100.0))
+            );
+        }
+
+        #[test]
+        fn only_a_root_bus_card_without_hwmon_shares_the_package() {
+            let root = testing::Sandbox::new("intel-shares-pkg");
+            assert!(shares_the_package(&test_device(
+                &root,
+                "0000:00:02.0",
+                "i915"
+            )));
+            assert!(shares_the_package(&test_device(
+                &root,
+                "0000:00:02.0",
+                "xe"
+            )));
+            // An Arc card sits behind a bridge, whether or not hwmon shows.
+            assert!(!shares_the_package(&test_device(
+                &root,
+                "0000:03:00.0",
+                "i915"
+            )));
+            let mut d = test_device(&root, "0000:00:02.0", "xe");
+            d.hwmon = Some(root.join("hwmon0"));
+            assert!(!shares_the_package(&d));
+            d.hwmon = None;
+            d.pdev = None;
+            assert!(!shares_the_package(&d));
+        }
+
+        fn set_flags(dir: &Path, flags: &[(&str, &str)]) {
+            fs::create_dir_all(dir).unwrap();
+            for (name, v) in flags {
+                fs::write(dir.join(name), format!("{v}\n")).unwrap();
+            }
+        }
+
+        /// i915's flags as they sit beside the rest of `gt/gt0`. `status`
+        /// is their OR and must not add a label of its own.
+        #[test]
+        fn i915_throttle_reasons_become_one_label() {
+            let root = testing::Sandbox::new("intel-throttle-i915");
+            let d = test_device(&root, "0000:00:02.0", "i915");
+            let gt = d.card.join("gt/gt0");
+            let mut flags = vec![
+                ("rc6_residency_ms", "123"),
+                ("throttle_reason_status", "0"),
+                ("throttle_reason_pl1", "0"),
+                ("throttle_reason_pl2", "0"),
+                ("throttle_reason_pl4", "0"),
+                ("throttle_reason_prochot", "0"),
+                ("throttle_reason_ratl", "0"),
+                ("throttle_reason_thermal", "0"),
+                ("throttle_reason_vr_tdc", "0"),
+                ("throttle_reason_vr_thermalert", "0"),
+            ];
+            set_flags(&gt, &flags);
+            assert_eq!(gt_throttle(&d), None, "nothing set, nothing to say");
+
+            flags.extend([
+                ("throttle_reason_status", "1"),
+                ("throttle_reason_pl1", "1"),
+                ("throttle_reason_pl2", "1"),
+            ]);
+            set_flags(&gt, &flags);
+            assert_eq!(gt_throttle(&d).as_deref(), Some("power-limit"));
+
+            flags.extend([
+                ("throttle_reason_prochot", "1"),
+                ("throttle_reason_vr_tdc", "1"),
+            ]);
+            set_flags(&gt, &flags);
+            assert_eq!(
+                gt_throttle(&d).as_deref(),
+                Some("thermal+power-limit+current-limit")
+            );
+        }
+
+        /// xe keeps the same flags under the tile's freq dir, without the
+        /// `throttle_` prefix; a reason this code has never heard of shows
+        /// under its own name rather than vanishing.
+        #[test]
+        fn xe_throttle_reasons_live_under_the_tile() {
+            let root = testing::Sandbox::new("intel-throttle-xe");
+            let d = test_device(&root, "0000:03:00.0", "xe");
+            let dir = d.dev.join("tile0/gt0/freq0/throttle");
+            set_flags(
+                &dir,
+                &[
+                    ("status", "1"),
+                    ("reason_pl1", "0"),
+                    ("reason_thermal", "1"),
+                    ("reason_soc_avg_thermal", "1"),
+                    ("reason_fastvmode", "1"),
+                ],
+            );
+            assert_eq!(gt_throttle(&d).as_deref(), Some("thermal+fastvmode"));
+            // i915's location means nothing on an xe card.
+            set_flags(&d.card.join("gt/gt0"), &[("throttle_reason_pl1", "1")]);
+            assert_eq!(gt_throttle(&d).as_deref(), Some("thermal+fastvmode"));
+        }
+
+        #[test]
+        fn a_gt_without_throttle_files_reports_none() {
+            let root = testing::Sandbox::new("intel-throttle-none");
+            assert_eq!(
+                gt_throttle(&test_device(&root, "0000:00:02.0", "i915")),
+                None
+            );
+            assert_eq!(gt_throttle(&test_device(&root, "0000:03:00.0", "xe")), None);
         }
     }
 
@@ -1275,18 +1637,64 @@ drm-resident-gtt:\t1024 KiB
             }
         }
 
-        /// The three hwmon gauges, checked against the hwmon dir this card
-        /// actually has. Both directions matter: a gauge missing where the
-        /// file exists is telemetry silently dropped, and a gauge present
+        /// The temperature and power gauges, checked against the files this
+        /// card actually has. Both directions matter: a gauge missing where
+        /// the file exists is telemetry silently dropped, and a gauge present
         /// where no file does is a number invented from nothing.
         ///
-        /// Whole classes of Intel iGPU (Tiger Lake and friends on i915)
-        /// register no hwmon at all, which is why the UI has to render
-        /// temperature and power as absent rather than as zero.
+        /// A discrete card reads them from its own hwmon. Intel iGPUs register
+        /// no hwmon at all, so the one that shares the CPU package reads the
+        /// package's coretemp sensor (labelled as such) and the RAPL graphics
+        /// plane, whose counter is root-only; any other card without hwmon
+        /// has all three unknown.
         #[test]
-        fn the_hwmon_gauges_are_read_where_hwmon_exists_and_stay_none_where_it_does_not() {
+        fn the_gauges_come_from_hwmon_or_the_shared_package_and_nowhere_else() {
             let Some(mut b) = intel() else { return };
             let hwmon: Vec<Option<PathBuf>> = b.devices.iter().map(|d| d.hwmon.clone()).collect();
+            let pkg_temp: Vec<Option<PathBuf>> = b
+                .devices
+                .iter()
+                .map(|d| d.host.as_ref().and_then(|s| s.pkg_temp.clone()))
+                .collect();
+            let rapl: Vec<Option<PathBuf>> = b
+                .devices
+                .iter()
+                .map(|d| d.host.as_ref().and_then(|s| s.gpu_energy.as_ref()))
+                .map(|r| r.map(|r| r.energy.clone()))
+                .collect();
+            // The package sensor and RAPL plane as this test finds them on its
+            // own, so a discovery that misses them on real hardware fails here
+            // rather than agreeing with itself.
+            let coretemp_pkg = fs::read_dir(host::HWMON_ROOT)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| linux::read_trim(&p.join("name")).as_deref() == Some("coretemp"))
+                .any(|p| {
+                    linux::read_trim(&p.join("temp1_label")).as_deref() == Some("Package id 0")
+                });
+            let rapl_uncore = fs::read_dir(host::POWERCAP_ROOT)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .any(|e| linux::read_trim(&e.path().join("name")).as_deref() == Some("uncore"));
+            let sharing: Vec<usize> = (0..b.devices.len())
+                .filter(|&i| b.devices[i].host.is_some())
+                .collect();
+            assert!(sharing.len() <= 1, "one package, charged to {sharing:?}");
+            for &i in &sharing {
+                assert!(shares_the_package(&b.devices[i]), "{}", b.devices[i].name);
+                assert_eq!(pkg_temp[i].is_some(), coretemp_pkg, "{}", b.devices[i].name);
+                assert_eq!(rapl[i].is_some(), rapl_uncore, "{}", b.devices[i].name);
+            }
+            if sharing.is_empty() {
+                assert!(
+                    !b.devices.iter().any(shares_the_package),
+                    "an iGPU was left without the package's sensors"
+                );
+            }
+
             // Two polls: power is an energy delta, and the first has none.
             b.poll().unwrap();
             std::thread::sleep(GAP);
@@ -1294,38 +1702,104 @@ drm-resident-gtt:\t1024 KiB
 
             for (i, g) in gpus.iter().enumerate() {
                 let h = hwmon[i].as_deref();
-                assert_eq!(
-                    g.temperature_c.is_some(),
-                    hwmon_u64(h, "temp1_input").is_some(),
-                    "{}: temperature disagrees with hwmon temp1_input",
-                    g.name
-                );
-                assert_eq!(
-                    g.power_limit_w.is_some(),
-                    hwmon_u64(h, "power1_max").is_some_and(|v| v > 0),
-                    "{}: power limit disagrees with hwmon power1_max",
-                    g.name
-                );
-                assert_eq!(
-                    g.power_w.is_some(),
-                    hwmon_u64(h, "energy1_input").is_some()
-                        || hwmon_u64(h, "power1_input").is_some(),
-                    "{}: power disagrees with the hwmon counters on disk",
-                    g.name
-                );
-                if h.is_none() {
+                if h.is_some() {
+                    assert!(b.devices[i].host.is_none(), "{}: a card with hwmon", g.name);
                     assert_eq!(
-                        (g.temperature_c, g.power_w, g.power_limit_w),
-                        (None, None, None),
-                        "{}: no hwmon dir, so all three are unknown",
+                        g.temperature_c.is_some(),
+                        hwmon_u64(h, "temp1_input").is_some(),
+                        "{}: temperature disagrees with hwmon temp1_input",
                         g.name
                     );
+                    assert_eq!(
+                        g.power_limit_w.is_some(),
+                        hwmon_u64(h, "power1_max").is_some_and(|v| v > 0),
+                        "{}: power limit disagrees with hwmon power1_max",
+                        g.name
+                    );
+                    assert_eq!(
+                        g.power_w.is_some(),
+                        hwmon_u64(h, "energy1_input").is_some()
+                            || hwmon_u64(h, "power1_input").is_some(),
+                        "{}: power disagrees with the hwmon counters on disk",
+                        g.name
+                    );
+                    assert!(!g.temp_is_package, "{}: hwmon is the card's own", g.name);
+                    continue;
+                }
+                assert_eq!(g.power_limit_w, None, "{}: no hwmon, no cap", g.name);
+                let pkg = pkg_temp[i].as_deref().and_then(read_u64);
+                assert_eq!(
+                    g.temperature_c.is_some(),
+                    pkg.is_some(),
+                    "{}: no hwmon, so temperature is the package's or nothing",
+                    g.name
+                );
+                assert_eq!(g.temp_is_package, pkg.is_some(), "{}", g.name);
+                if let Some(t) = g.temperature_c {
+                    assert!((1.0..=125.0).contains(&t), "{}: package at {t} °C", g.name);
+                }
+                let energy = rapl[i].as_deref().and_then(read_u64);
+                assert_eq!(
+                    g.power_w.is_some(),
+                    energy.is_some(),
+                    "{}: no hwmon, so power is the RAPL graphics plane's or nothing",
+                    g.name
+                );
+                if let Some(w) = g.power_w {
+                    assert!((0.0..=200.0).contains(&w), "{}: {w} W", g.name);
+                }
+                if rapl[i].is_some() && energy.is_none() {
                     eprintln!(
-                        "note: {} registers no hwmon — temperature and power are \
-                         unavailable on this card",
+                        "note: {} draws from a RAPL counter only root can read — \
+                         power is unavailable to this user",
                         g.name
                     );
                 }
+            }
+        }
+
+        /// The throttle label is set exactly while the GT says it throttles.
+        /// The driver's `status` flag is the OR of every reason, and every
+        /// reason gets a label, so the two must agree; it is read here on its
+        /// own, never through the code under test. The flags move under load,
+        /// so the check only binds when `status` read the same before and
+        /// after the poll.
+        #[test]
+        fn the_throttle_label_is_set_exactly_while_the_gt_throttles() {
+            let Some(mut b) = intel() else { return };
+            let status_files: Vec<PathBuf> = b
+                .devices
+                .iter()
+                .map(|d| {
+                    if d.driver == "xe" {
+                        d.dev.join("tile0/gt0/freq0/throttle/status")
+                    } else {
+                        d.card.join("gt/gt0/throttle_reason_status")
+                    }
+                })
+                .collect();
+            let before: Vec<Option<u64>> = status_files.iter().map(|p| read_u64(p)).collect();
+            let gpus = b.poll().unwrap();
+            for (i, g) in gpus.iter().enumerate() {
+                let after = read_u64(&status_files[i]);
+                let Some(status) = after.filter(|_| before[i] == after) else {
+                    if after.is_none() {
+                        eprintln!("note: {} publishes no throttle status", g.name);
+                        assert_eq!(g.throttle, None, "{}: a label with no flags", g.name);
+                    }
+                    continue;
+                };
+                assert_eq!(
+                    g.throttle.is_some(),
+                    status != 0,
+                    "{}: label {:?} against throttle status {status}",
+                    g.name,
+                    g.throttle
+                );
+                eprintln!(
+                    "note: {} throttle status {status}, label {:?}",
+                    g.name, g.throttle
+                );
             }
         }
 

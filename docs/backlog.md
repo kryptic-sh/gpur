@@ -92,6 +92,46 @@ whose inputs changed, judged from the PR's changed files. Not started.
   `GpuProcess::gpu_mem_bytes`. Pre-existing, unrelated to this change, not
   fixed.
 
+## Intel Linux sensors follow-up — 2026-12-01
+
+Throttle reasons, package temperature and RAPL power for Intel on Linux
+(`src/backend/intel.rs`, `src/backend/intel/host.rs`). Verified on a Raptor
+Lake-P laptop (i915 iGPU beside an NVIDIA MX550); what that did not cover:
+
+- **Device-wide engine busy from the i915/xe perf PMU: deferred by the owner.**
+  The PMU gives render/video/copy busy and RC6 residency for the whole device,
+  which would fill `utilization_pct` where fdinfo can see no client (another
+  user's processes). It needs `CAP_PERFMON` or root (`perf_event_paranoid` is 2
+  by default), and `perf_event_open` through `libc`, which the Linux build
+  already depends on. Worth doing as a privileged fallback beside the root-only
+  RAPL power; unprivileged runs would be unchanged.
+- **The xe throttle path has not run on xe hardware.** `gt_throttle` reads
+  `tile0/gt0/freq0/throttle/reason_*` from the layout of the kernel's
+  `xe_gt_throttle.c` and is pinned by a fixture only; the i915 path ran live
+  (every flag 0 at the time, so a set flag has also only been seen in fixtures).
+- **RAPL power was checked by its response to load, not against a second
+  source.** As root it read 0.01 W idle and about 0.2 W with glxgears running;
+  `perf stat -e power/energy-gpu/` (the same MSR) was not installed to compare.
+  Unprivileged runs show no power, since `energy_uj` is mode 0400; a udev rule
+  granting read access would fix that per machine, and gpur ships none.
+- **A RAPL reset from the top of the range can still read as a wrap.**
+  `energy_w` tells a wrap from a reset by the power it implies (`MAX_WRAP_W`),
+  so a reset while the counter sits within one poll's worth of that ceiling
+  (about 1 kJ of the range at a 1 s tick) reports one inflated sample. Whether
+  the counter resets across suspend at all is unverified.
+- **`temp_slowdown_c` is coretemp's `crit`, which is TjMax.** Where firmware
+  sets a TCC offset the package throttles below it; coretemp does not publish
+  the offset.
+- **No fallback when coretemp is missing** (some VMs): the `x86_pkg_temp`
+  thermal zone carries the same reading and is not read.
+- **The session peak row prints the package temperature without the `pkg`
+  label** (the `--once` text line and the live readout carry it). It sits under
+  the labelled live reading; labelling it would mean carrying the flag into
+  `SessionStats`.
+- **The clock is still `gt_cur_freq_mhz`, the requested frequency.**
+  `gt_act_freq_mhz` is the actual one (0 while the GT sleeps in RC6); switching
+  was out of scope.
+
 ## Windows kernel telemetry follow-up — 2026-11-30
 
 Phase 01 of `docs/plan/` shipped as `src/backend/windows/kmt.rs` plus the

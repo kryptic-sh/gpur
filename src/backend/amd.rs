@@ -387,6 +387,8 @@ mod linux_impl {
             // temp1 = edge sensor (millidegrees); power in microwatts with
             // the APU fallback and cap-of-0 handling done above.
             temperature_c,
+            // amdgpu's edge sensor is the GPU's own, on an APU too.
+            temp_is_package: false,
             // amdgpu sysfs publishes no hardware throttle threshold.
             temp_slowdown_c: None,
             temp_junction_c: d

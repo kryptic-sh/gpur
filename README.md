@@ -143,14 +143,14 @@ meters, waveform gradients, and highlights all derive from the palette.
 
 ## Backends
 
-| Backend | Platform       | Source                             | Status |
-| ------- | -------------- | ---------------------------------- | ------ |
-| nvml    | Linux, Windows | NVML (dynamic load)                | done   |
-| amdgpu  | Linux          | sysfs `/sys/class/drm` + fdinfo    | done   |
-| intel   | Linux          | i915/xe fdinfo + hwmon + PCI sysfs | beta   |
-| pdh     | Windows        | PDH + DXGI + D3DKMT + PnP + ADLX   | done   |
-| ioaccel | macOS          | IOAccelerator PerfStats (IOKit)    | beta   |
-| mock    | all            | deterministic waves (`--mock`)     | done   |
+| Backend | Platform       | Source                                             | Status |
+| ------- | -------------- | -------------------------------------------------- | ------ |
+| nvml    | Linux, Windows | NVML (dynamic load)                                | done   |
+| amdgpu  | Linux          | sysfs `/sys/class/drm` + fdinfo                    | done   |
+| intel   | Linux          | i915/xe fdinfo + hwmon + PCI sysfs + coretemp/RAPL | beta   |
+| pdh     | Windows        | PDH + DXGI + D3DKMT + PnP + ADLX                   | done   |
+| ioaccel | macOS          | IOAccelerator PerfStats (IOKit)                    | beta   |
+| mock    | all            | deterministic waves (`--mock`)                     | done   |
 
 _done_ = feature-complete against what the source exposes and exercised on real
 hardware or fully deterministic. _beta_ = implemented with fixture-tested
@@ -188,11 +188,15 @@ now narrowed to one vendor.
 
 Intel utilization is derived from per-client fdinfo engine counters (i915
 busy-ns, xe cycles) the same way nvtop does it; power comes from the hwmon
-energy counter delta; VRAM total comes from `physical_vram_size_bytes` per tile
-on xe (summed) or `lmem_total_bytes` on i915 where the driver publishes it, and
-is reported as unknown rather than zero when neither answers. An Intel iGPU has
-no local memory region at all, so its system-RAM graphics pool is reported in
-the same GTT fields as an AMD APU's.
+energy counter delta on a discrete card; VRAM total comes from
+`physical_vram_size_bytes` per tile on xe (summed) or `lmem_total_bytes` on i915
+where the driver publishes it, and is reported as unknown rather than zero when
+neither answers. An Intel iGPU has no local memory region at all, so its
+system-RAM graphics pool is reported in the same GTT fields as an AMD APU's. It
+has no hwmon either, so it borrows the CPU package's sensors: the temperature is
+coretemp's `Package id 0`, shown as `pkg 84°C` because CPU load moves it too,
+and power is the RAPL `uncore` (graphics) plane, which the kernel lets only root
+read; run unprivileged, the iGPU shows no power.
 
 The MEM meter shows whichever pool a card actually spends, and marks it `shared`
 when those bytes are system RAM: a dGPU meters its own VRAM and carries GTT —
@@ -219,7 +223,8 @@ Encoder/decoder activity shows in each card: split `enc`/`dec` on NVIDIA and
 Windows, unified `video` on Intel and on AMD under Windows, and on AMD the
 unified figure plus the `enc`/`dec` split where amdgpu names those rings
 separately. A red throttle badge appears when the GPU is thermal- or
-power-limited (real reasons on NVIDIA, at-limit heuristic on AMD).
+power-limited (real reasons on NVIDIA, and on Intel under Linux; at-limit
+heuristic on AMD).
 
 Planned depth: Apple temperature/power (SMC/IOReport) and Windows Intel IGCL
 (power and the remaining temperatures).

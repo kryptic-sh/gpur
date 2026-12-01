@@ -8,6 +8,22 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- **Throttle reasons for Intel GPUs on Linux.** The throttle badge now shows the
+  GT's own frequency-throttle flags: i915's `gt/gt0/throttle_reason_*` and xe's
+  `tile0/gt0/freq0/throttle/reason_*`, named `thermal`, `power-limit` and
+  `current-limit` where they match a known reason, and by the kernel's own name
+  otherwise.
+- **Temperature and power for Intel iGPUs on Linux.** i915 and xe register no
+  hwmon for an integrated GPU, so it now reads the CPU package it shares:
+  `temperature_c` from coretemp's `Package id 0` sensor, with TjMax as
+  `temp_slowdown_c`, and `power_w` from the RAPL `uncore` (graphics) power
+  plane. The kernel makes the RAPL counter root-only, so power appears when gpur
+  runs as root and stays empty otherwise. A new `temp_is_package` field marks
+  the shared reading, and the TUI labels it `pkg 84°C`, since CPU load moves it
+  as much as the GPU does.
+
 ## [0.13.8] - 2026-11-30
 
 ### Added

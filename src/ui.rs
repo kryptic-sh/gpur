@@ -317,7 +317,7 @@ fn draw_gpu_folded(frame: &mut Frame, area: Rect, app: &App, gpu: &GpuSnapshot, 
         }),
     ];
     if let Some(c) = gpu.temperature_c {
-        line.push(temp_span(t, c, "", "  ", gpu.temp_slowdown_c));
+        line.push(temp_span(t, gpu, c, "", "  "));
     }
     if let Some(w) = gpu.power_w {
         // Folded rows have no room for the limit.
@@ -380,17 +380,13 @@ fn mem_secondary_value(gpu: &GpuSnapshot) -> String {
 
 /// Temperature, colored by the warn/crit thresholds — the card's own
 /// throttle threshold when the backend publishes one, the fixed 75/90 °C
-/// scale otherwise.
-fn temp_span(
-    t: &UiTheme,
-    c: f64,
-    lead: &str,
-    trail: &str,
-    slowdown_c: Option<f64>,
-) -> Span<'static> {
+/// scale otherwise. A reading from the CPU package an iGPU shares is
+/// labelled `pkg`, so it does not pass for a sensor of the GPU's own.
+fn temp_span(t: &UiTheme, gpu: &GpuSnapshot, c: f64, lead: &str, trail: &str) -> Span<'static> {
+    let source = if gpu.temp_is_package { "pkg " } else { "" };
     Span::styled(
-        format!("{lead}{c:.0}°C{trail}"),
-        t.temp_style(c, slowdown_c),
+        format!("{lead}{source}{c:.0}°C{trail}"),
+        t.temp_style(c, gpu.temp_slowdown_c),
     )
 }
 
@@ -583,7 +579,7 @@ fn draw_gpu(frame: &mut Frame, area: Rect, app: &App, gpu: &GpuSnapshot, idx: us
                 t.dim,
             ));
         }
-        info.push(temp_span(t, c, " ", " ", gpu.temp_slowdown_c));
+        info.push(temp_span(t, gpu, c, " ", " "));
         if let Some(j) = gpu.temp_junction_c {
             info.push(Span::styled(format!("junc {j:.0}° "), t.dim));
         }
@@ -1571,6 +1567,24 @@ mod tests {
         });
         let line = text(&full).expect("a session line");
         assert!(line.contains("71°C") && line.contains("300W"), "{line:?}");
+    }
+
+    /// A package sensor is labelled where the reading is drawn, so an
+    /// iGPU's shared die temperature does not pass for the GPU's own; a
+    /// card's own sensor stays bare.
+    #[test]
+    fn a_package_temperature_is_labelled_and_a_gpu_one_is_not() {
+        let t = crate::theme::load(None, crate::theme::detect_color_mode()).unwrap();
+        let own = GpuSnapshot {
+            temperature_c: Some(71.0),
+            ..Default::default()
+        };
+        assert_eq!(temp_span(&t, &own, 71.0, " ", " ").content, " 71°C ");
+        let pkg = GpuSnapshot {
+            temp_is_package: true,
+            ..own
+        };
+        assert_eq!(temp_span(&t, &pkg, 71.0, " ", " ").content, " pkg 71°C ");
     }
 
     #[test]

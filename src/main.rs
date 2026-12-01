@@ -292,7 +292,8 @@ fn snapshot(app: &mut App, json: bool, tick_ms: u64) -> Result<()> {
             ));
         }
         if let Some(t) = g.temperature_c {
-            line.push_str(&format!("  {t:.0}°C"));
+            let source = if g.temp_is_package { "pkg " } else { "" };
+            line.push_str(&format!("  {source}{t:.0}°C"));
         }
         if let Some(w) = g.power_w {
             line.push_str(&format!("  {w:.0}W"));

@@ -78,6 +78,7 @@ impl GpuBackend for MockBackend {
                     vram_used_bytes: (i > 0).then(|| (total as f64 * vram / 100.0) as u64),
                     vram_total_bytes: (i > 0).then_some(total),
                     temperature_c: Some(45.0 + util * 0.4),
+                    temp_is_package: false,
                     // Mock cards publish no throttle threshold; the demo keeps
                     // the fixed 75/90 °C scale.
                     temp_slowdown_c: None,
