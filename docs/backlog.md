@@ -44,10 +44,10 @@ whose inputs changed, judged from the PR's changed files. Not started.
 
 ## Dependencies
 
-- **Major versions waiting** (seen by `cargo update --verbose` at the 0.13.8
-  cut, 2026-11-30): the hjkl-\* crates 0.40 → 0.46, `nvml-wrapper` 0.12 → 0.13,
-  `sysinfo` 0.39 → 0.40, and the dev-dependency `vt1k` 0.1 → 0.2. Each is its
-  own change with its own CI run; none was attempted.
+- **Major versions waiting** (seen by `cargo update --verbose` at the 0.13.9
+  cut, 2026-12-01): the hjkl-\* crates 0.40 → 0.46, `nvml-wrapper` 0.12 → 0.13,
+  `sysinfo` 0.39 → 0.40, `windows` 0.62 → 0.101, and the dev-dependency `vt1k`
+  0.1 → 0.2. Each is its own change with its own CI run; none was attempted.
 - **The 0.13.8 lock lists crates nothing builds.** The refresh added `psm`
   (assembly via `cc`), `stacker` and a third `nix` (0.31.4) through `termwiz`'s
   `pest` and `mac_address`, reached via `ratatui-termwiz` and the dev-dependency
@@ -297,6 +297,11 @@ which cards exist, rest on inspection.
   such a machine runs the suite with `GPUR_REQUIRE_AMD` and `GPUR_REQUIRE_INTEL`
   set, a poll of both backends asserting their process rows land together would
   close it.
+- **`resize_changes_layout_and_restores_it` (tests/tui.rs) failed once on macOS
+  CI** (run 46590822206, 2026-12-01, `--mock 4`): every layout assertion passed,
+  then `Tui::wait_exit` panicked with "child did not exit" after its 10 s
+  deadline. The re-run passed. Not root-caused; if it recurs, check whether
+  quitting stalls on the macOS runner, e.g. in teardown.
 - **`kill_dialog_opens_for_a_real_process_and_cancels` (tests/tui.rs) is flaky
   under parallel load — root-caused and fixed 2026-08-06.** The wait for the
   stub backend's `sleep 60` row timed out ~10-15% of parallel runs (twice in CI
