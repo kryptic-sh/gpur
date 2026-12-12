@@ -8,6 +8,13 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- **The Alpine `.apk` publishes again.** v0.14.0 shipped without one because the
+  release job looked for abuild's signing key and built packages in their old
+  locations; it now finds the key wherever `abuild-keygen` wrote it, pins the
+  package destination and fails with a clear error if either is missing.
+
 ## [0.14.0] - 2026-12-13
 
 ### Breaking

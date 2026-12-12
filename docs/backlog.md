@@ -91,18 +91,17 @@ whose inputs changed, judged from the PR's changed files. Not started.
   that installs `cargo-audit` with `taiki-e/install-action@v2` and runs plain
   `cargo audit`, which fails only on vulnerabilities (unmaintained and yanked
   crates are warnings).
-- **The Alpine `.apk` release job fails on `abuild`'s key path, so v0.14.0
-  shipped without an `.apk`.** Observed on the `v0.14.0` tag run
-  (`49000569885`), 2026-12-13: in the `alpine` job's "Build .apk" step,
-  `abuild-keygen -a -n` now writes the key under
-  `/home/builder/.config/abuild/`, and the next line,
-  `cp /home/builder/.abuild/*.rsa.pub /etc/apk/keys/`, fails with "cannot stat".
-  Everything else published: the GitHub Release, crates.io, AUR, Homebrew and
-  Scoop. hjkl, tmxr, hrdr and gatr carry the same line, and hjkl recorded the
-  same failure on its v0.47.0 run. The fix is to copy from the new path, or from
-  whichever of the two exists. The job runs only from a tag after the GitHub
-  Release publishes, so only the next tag verifies a fix, and a v0.14.0 `.apk`
-  would need a new patch release.
+- **The fixed Alpine `.apk` release step is unverified, and other repos still
+  carry the old key line.**
+  1. **Pending verification:** the `alpine` job's fixed "Build .apk" step, which
+     looks up the key and pins `REPODEST` following pikr `5aa7356` and
+     `5411f78`, has not run yet. The job runs only after a tag's GitHub Release
+     publishes, so the v0.14.1 tag run is the first check. Delete this entry
+     once a tag run shows the `.apk` uploaded.
+  2. **Other repos still carry the old line:** gatr, grft, hjkl, hodl, hrdr,
+     hudr, inbx, sqeel and tmxr have
+     `cp /home/builder/.abuild/*.rsa.pub /etc/apk/keys/` on origin/HEAD and need
+     the same fix. pikr is the fixed model.
 
 ## Transparent background follow-up — 2026-10-14
 

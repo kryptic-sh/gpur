@@ -599,10 +599,31 @@ jobs:
           cp "gpur-v${{ steps.tag.outputs.version }}-x86_64-unknown-linux-musl.tar.gz" /var/cache/distfiles/
           chown -R builder out
           su builder -c 'abuild-keygen -a -n'
-          # Install the pubkey BEFORE building or index signing fails.
-          cp /home/builder/.abuild/*.rsa.pub /etc/apk/keys/
-          su builder -c "cd $PWD/out && abuild -F -r"
-          APK=$(find /home/builder/packages -name 'gpur-*.apk' | head -1)
+          # Key dir is ~/.config/abuild unless a legacy ~/.abuild exists, so
+          # look it up; install the pubkey BEFORE building or index signing
+          # fails.
+          PUBKEY=$(find /home/builder -name '*.rsa.pub' -print -quit)
+          if [ -z "$PUBKEY" ]; then
+            echo "::error::abuild-keygen wrote no public key"
+            find /home/builder -name '*.rsa*'
+            exit 1
+          fi
+          cp "$PUBKEY" /etc/apk/keys/
+          # -P: pin REPODEST; it defaults to ~/.local/share/abuild unless
+          # that is absent and ~/packages exists. Keeps the lookup stable.
+          REPODEST=/home/builder/packages
+          su builder -c "cd $PWD/out && abuild -F -r -P '$REPODEST'"
+          # Packages land in <REPODEST>/<pkgrepo>/<arch>/. `-print -quit` stops
+          # at the first match instead of piping into `head -1`, whose early
+          # exit can leave a still-writing `find` with SIGPIPE. `|| true` keeps
+          # a missing directory from aborting the step (set -e) before the
+          # check below.
+          APK=$(find "$REPODEST" -name 'gpur-*.apk' -print -quit 2>/dev/null || true)
+          if [ -z "$APK" ]; then
+            echo "::error::no .apk produced"
+            find "$REPODEST" -type f
+            exit 1
+          fi
           cp "$APK" .
           sha256sum "$(basename "$APK")" > "$(basename "$APK").sha256"
       - name: Upload .apk to release
