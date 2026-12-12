@@ -8,6 +8,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-13
+
 ### Fixed
 
 - **The Alpine `.apk` publishes again.** v0.14.0 shipped without one because the
@@ -1149,7 +1151,8 @@ whose "Settled by review" section records what was checked and still holds.
 - CI (`ci.yml`) with lint/test/smoke across Linux/macOS/Windows and tag-driven
   release workflow (`release.yml`).
 
-[Unreleased]: https://github.com/kryptic-sh/gpur/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/kryptic-sh/gpur/compare/v0.14.1...HEAD
+[0.14.1]: https://github.com/kryptic-sh/gpur/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/kryptic-sh/gpur/compare/v0.13.9...v0.14.0
 [0.13.9]: https://github.com/kryptic-sh/gpur/compare/v0.13.8...v0.13.9
 [0.13.8]: https://github.com/kryptic-sh/gpur/compare/v0.13.7...v0.13.8
