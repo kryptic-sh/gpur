@@ -91,17 +91,25 @@ whose inputs changed, judged from the PR's changed files. Not started.
   that installs `cargo-audit` with `taiki-e/install-action@v2` and runs plain
   `cargo audit`, which fails only on vulnerabilities (unmaintained and yanked
   crates are warnings).
-- **The fixed Alpine `.apk` release step is unverified, and other repos still
-  carry the old key line.**
-  1. **Pending verification:** the `alpine` job's fixed "Build .apk" step, which
-     looks up the key and pins `REPODEST` following pikr `5aa7356` and
-     `5411f78`, has not run yet. The job runs only after a tag's GitHub Release
-     publishes, so the v0.14.1 tag run is the first check. Delete this entry
-     once a tag run shows the `.apk` uploaded.
-  2. **Other repos still carry the old line:** gatr, grft, hjkl, hodl, hrdr,
-     hudr, inbx, sqeel and tmxr have
-     `cp /home/builder/.abuild/*.rsa.pub /etc/apk/keys/` on origin/HEAD and need
-     the same fix. pikr is the fixed model.
+- **Other kryptic-sh repos still carry the broken Alpine key line.** gatr, grft,
+  hjkl, hodl, hrdr, hudr, inbx, sqeel and tmxr have
+  `cp /home/builder/.abuild/*.rsa.pub /etc/apk/keys/` in their `alpine` job on
+  origin/HEAD (checked 2026-12-13), so their next tag will fail to publish an
+  `.apk` just as gpur's v0.14.0 did. gpur's fix
+  (`ci(release): find abuild's key and pin REPODEST`, following pikr `5aa7356`
+  and `5411f78`) is the model; its v0.14.1 tag run (`49018290110`) uploaded
+  `gpur-0.14.1-r0.apk`.
+- **A manual `workflow_dispatch` run also runs the publish jobs.**
+  `publish-github-release` runs on `workflow_dispatch` as well as on tag pushes,
+  and the AUR, Homebrew, Scoop, crates.io and Alpine jobs follow it. On a branch
+  this is harmless only because `softprops/action-gh-release` refuses with
+  "GitHub Releases requires a tag" (seen on run `49016484776`, 2026-12-13),
+  which then skips the rest. Dispatching from a tag would republish. The
+  packaging steps also use `GITHUB_REF_NAME` in the archive name, so a dispatch
+  from a branch with a `/` in its name fails in "Package". Low compute mode's
+  dispatch-on-a-temp-branch gate needs a slash-free branch name. Gating the
+  publish jobs on tag pushes alone needs the owner's call, since the dispatch
+  path may be intentional.
 
 ## Transparent background follow-up — 2026-10-14
 
