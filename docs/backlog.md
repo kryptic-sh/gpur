@@ -43,9 +43,11 @@ and hrdr will all use, rather than ship a gpur-only copy.
   survive a `LANG=C` runner.
 - **To finish once capr 0.1.0 is published:** rebase the branch, replace
   `src/glyphs.rs` with capr (`sanitize` glyphs-only at the end of `ui::draw`,
-  `sanitize_symbol` for `--once`, `GlyphMode: FromStr` for the settings), write
-  the README and CHANGELOG, then the normal coder–reviewer loop. Adding capr is
-  a new dependency, already approved by the owner's choice of it.
+  `sanitize_symbol` for `--once`, `GlyphMode: FromStr` for the settings) and
+  drop `ASCII_EXTRA`: capr's base table maps every glyph gpur draws, `■` → `#`,
+  `␣` → `_` and `°` → `'` included, each under a coverage test there, write the
+  README and CHANGELOG, then the normal coder–reviewer loop. Adding capr is a
+  new dependency, already approved by the owner's choice of it.
 - **Colour, a follow-up:** replace `theme::detect_color_mode` and its own
   `rgb_to_256`/`rgb_to_16` with capr's detection and `map_color`, and add a
   `--color` / `GPUR_COLOR` / `color` override, which gpur lacks. capr's auto
