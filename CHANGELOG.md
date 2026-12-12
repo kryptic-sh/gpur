@@ -8,22 +8,33 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-13
+
+### Breaking
+
+- **The default `glyph_mode = "auto"` can switch the frame and `--once` output
+  to ASCII.** On `TERM=linux`, `TERM=dumb`, a numbered VT or a locale whose
+  codeset is not UTF-8 (`C`, `POSIX`, `en_US`), the frame and the `--once` text
+  that used to be Unicode are now ASCII: temperatures read `71C` and a non-ASCII
+  GPU or process name prints as `?`. ASCII mode also overrides an explicit
+  `--graphs` or `graphs` setting with the ascii graphs. Set
+  `glyph_mode = "unicode"`, `GPUR_GLYPH_MODE=unicode` or `--glyph-mode unicode`
+  to keep the old output.
+
 ### Added
 
 - **An ASCII glyph mode.** The new `glyph_mode` config key, `GPUR_GLYPH_MODE`
   environment variable and `--glyph-mode` flag take `auto` (default), `unicode`
-  or `ascii`; the flag wins over the variable, which wins over the config, and a
-  bad value is an error. `ascii` draws the whole frame (borders, arrows, meters,
-  splash, popups) in ASCII, one cell per cell, and `--once` follows it, while
-  `--json` is unchanged. `auto` picks ASCII when `TERM` is `dumb`, `linux` or a
-  numbered DEC VT (`vt100`, `vt220`), or when the first non-empty of `LC_ALL`,
-  `LC_CTYPE`, `LANG` names a codeset other than UTF-8 (`C`, `POSIX`); with none
-  of them set it picks Unicode. ASCII mode forces the ascii graphs whatever
-  `--graphs` or `graphs` says, and drops the degree sign from temperatures
-  (`71C`). **With the default `auto`, this changes what existing setups see:**
-  on `TERM=linux`, `TERM=dumb`, a numbered VT or a `C`/`POSIX`/non-UTF-8 locale,
-  the frame and the `--once` text are now ASCII (`71C`, and `?` for a non-ASCII
-  name); set `glyph_mode = "unicode"` to keep Unicode.
+  or `ascii`; the flag wins over the variable, which wins over the config, an
+  empty variable counts as unset, and a bad value is an error. `ascii` draws the
+  whole frame (borders, arrows, meters, splash, popups) in ASCII, one cell per
+  cell, and `--once` follows it, while `--json` is unchanged. `auto` picks ASCII
+  when `TERM` is `dumb`, `linux` or a numbered DEC VT (`vt100`, `vt220`), or
+  when the first non-empty of `LC_ALL`, `LC_CTYPE`, `LANG` names no codeset or
+  one other than UTF-8 (`C`, `POSIX`, `en_US`, `en_US.ISO-8859-1`), and picks
+  Unicode when none of them is set and non-empty. ASCII mode forces the ascii
+  graphs whatever `--graphs` or `graphs` says, and drops the degree sign from
+  temperatures (`71C`).
 
 ### Fixed
 
@@ -1131,7 +1142,8 @@ whose "Settled by review" section records what was checked and still holds.
 - CI (`ci.yml`) with lint/test/smoke across Linux/macOS/Windows and tag-driven
   release workflow (`release.yml`).
 
-[Unreleased]: https://github.com/kryptic-sh/gpur/compare/v0.13.9...HEAD
+[Unreleased]: https://github.com/kryptic-sh/gpur/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/kryptic-sh/gpur/compare/v0.13.9...v0.14.0
 [0.13.9]: https://github.com/kryptic-sh/gpur/compare/v0.13.8...v0.13.9
 [0.13.8]: https://github.com/kryptic-sh/gpur/compare/v0.13.7...v0.13.8
 [0.13.7]: https://github.com/kryptic-sh/gpur/compare/v0.13.6...v0.13.7
