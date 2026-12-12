@@ -39,6 +39,14 @@ open items.
 - **Not covered:** these stay non-ASCII in ASCII mode: the clap `--help` banner
   (`█` art) and the `about` text's `—`, the `stdout is not a terminal — …` error
   on stderr, and backend errors that `snapshot` re-raises.
+- **PTY flake seen once (2026-12-12):**
+  `block_graphs_draw_eighth_blocks_and_swap_colours_below_the_midline` failed in
+  one full `cargo test` run with six other jobs loading the machine, then passed
+  in four `--test tui` reruns and three full `nextest` runs. Its failure message
+  was not kept. The review traced it as independent of the glyph mode (Unicode
+  resolves there and the capr pass returns early); its assertions need waveform
+  history, so a too-early frame under load is the likely cause. Not
+  investigated; capture the panic text next time it shows.
 
 ## Scope PR CI runs to the jobs a change needs (asked by the owner, 2026-11-28)
 
