@@ -100,6 +100,10 @@ pub struct UiTheme {
     pub util_stops: [(u8, u8, u8); 3],
     /// Gradient stops for memory meters/graphs.
     pub vram_stops: [(u8, u8, u8); 2],
+    /// The resolved glyph set the frame is drawn with. Like `mode`, a
+    /// property of the terminal rather than of the theme file: `load` starts
+    /// it at Unicode and `main` sets the resolved one.
+    pub glyphs: capr::Glyphs,
 }
 
 pub fn load(path: Option<&Path>, mode: ColorMode) -> anyhow::Result<UiTheme> {
@@ -170,6 +174,7 @@ impl UiTheme {
             },
             util_stops: [green, yellow, red],
             vram_stops: [blue, accent],
+            glyphs: capr::Glyphs::Unicode,
         }
     }
 

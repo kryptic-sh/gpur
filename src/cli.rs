@@ -49,9 +49,17 @@ pub struct Cli {
     pub json: bool,
 
     /// Graph glyph set (overrides config `graphs`); ascii for terminals
-    /// without braille/block fonts
+    /// without braille/block fonts. Ignored when the glyph mode resolves to
+    /// ascii, which always draws ascii graphs
     #[arg(long, value_enum)]
     pub graphs: Option<crate::app::GraphStyle>,
+
+    /// Glyph set for the whole frame (overrides GPUR_GLYPH_MODE and config
+    /// `glyph_mode`): auto, unicode or ascii. auto picks ascii for a dumb,
+    /// Linux-console or DEC VT `TERM`, or a non-UTF-8 locale; ascii also
+    /// forces ascii graphs
+    #[arg(long, value_name = "MODE", value_parser = str::parse::<capr::GlyphMode>)]
+    pub glyph_mode: Option<capr::GlyphMode>,
 
     /// Append one JSON line per poll to this file (sensor logging)
     #[arg(long, value_name = "FILE")]

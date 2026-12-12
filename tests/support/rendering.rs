@@ -316,13 +316,19 @@ fn no_color_renders_the_dashboard_with_visible_selection() {
 
 /// The other route into mono, and the one that has to beat a `COLORTERM` the
 /// environment still advertises — `detect_color_mode` reads `TERM=dumb`
-/// first.
+/// first. Under the default `auto` glyph mode `TERM=dumb` is also ASCII, so
+/// this covers both end to end: no colour escapes and an all-ASCII screen.
 #[test]
 fn term_dumb_renders_the_dashboard_in_mono() {
     let mut t = Tui::spawn_with_env(&[], &[("TERM", Some("dumb"))]);
     t.wait_for("cards", |s| s.contains("Mock GPU 0"));
     let pid = t.child.process_id().expect("child pid");
     t.wait_for("selected process row", |s| mono_process_table_ready(s, pid));
+    let screen = t.parser.screen().contents();
+    assert!(
+        screen.is_ascii(),
+        "TERM=dumb drew non-ASCII under auto glyphs:\n{screen}"
+    );
     #[cfg(windows)]
     assert_mono_screen(t.parser.screen());
     t.send("q");
@@ -447,6 +453,9 @@ fn windows_terminal_colour_detection_preserves_explicit_preferences() {
             ("COLORTERM", colorterm),
             ("NO_COLOR", no_color),
             ("WT_SESSION", session),
+            // This test is about colour: `TERM=dumb` would otherwise make
+            // the glyph mode resolve to ascii and change the card title.
+            ("GPUR_GLYPH_MODE", Some("unicode")),
         ];
         let mut t = Tui::spawn_with_env(&[], &env);
         let pid = t.child.process_id().expect("child pid");

@@ -33,18 +33,19 @@ Debian/RPM packages, musl builds, and an Alpine `.apk` are attached to each
 ## Run
 
 ```sh
-gpur                  # real GPUs
-gpur --mock           # fake GPUs, works anywhere
-gpur --mock 6         # demo a 6-GPU rig (1-16; out of range is an error)
-gpur --once           # one text snapshot, no TUI (scripts, quick checks)
-gpur --json           # machine-readable snapshot (waybar/polybar, monitoring)
-gpur --log x.jsonl    # append one JSON record per poll (benchmark/sensor logs)
-gpur --replay x.jsonl # re-drive the TUI from a --log recording
-gpur --graphs ascii   # graph glyphs: braille (default) | block | ascii
-gpur --tick-ms 250    # poll interval in ms, 50-10000 (overrides the config)
-gpur -c my.toml       # --config: alternate config.toml
-gpur -t my-theme.toml # --theme: theme file (overrides the config)
-gpur --no-splash      # skip the startup splash
+gpur                    # real GPUs
+gpur --mock             # fake GPUs, works anywhere
+gpur --mock 6           # demo a 6-GPU rig (1-16; out of range is an error)
+gpur --once             # one text snapshot, no TUI (scripts, quick checks)
+gpur --json             # machine-readable snapshot (waybar/polybar, monitoring)
+gpur --log x.jsonl      # append one JSON record per poll (benchmark/sensor logs)
+gpur --replay x.jsonl   # re-drive the TUI from a --log recording
+gpur --graphs ascii     # graph glyphs: braille (default) | block | ascii
+gpur --glyph-mode ascii # whole-frame glyphs: auto (default) | unicode | ascii
+gpur --tick-ms 250      # poll interval in ms, 50-10000 (overrides the config)
+gpur -c my.toml         # --config: alternate config.toml
+gpur -t my-theme.toml   # --theme: theme file (overrides the config)
+gpur --no-splash        # skip the startup splash
 ```
 
 `--replay` and `--mock` are mutually exclusive. The TUI needs a terminal: with
@@ -99,6 +100,9 @@ history_len = 300
 # graph glyphs: "braille" (default), "block", or "ascii" for fonts
 # without braille coverage
 graphs = "braille"
+# glyph set for the whole frame: "auto" (default), "unicode" or "ascii";
+# ascii also forces the ascii graphs, whatever `graphs` says
+glyph_mode = "auto"
 # hjkl-theme TOML; omit for the built-in theme
 theme = "/path/to/theme.toml"
 # leave the page background to the terminal, so its own color,
@@ -111,6 +115,42 @@ transparent = true
 # table (a --log recording still gets it; --once/--json ignore this)
 show_processes = true
 ```
+
+### Glyph mode
+
+By default gpur picks its glyph set from the terminal. `ascii` draws the whole
+frame, the borders, arrows, meters, splash and `--once` text included, with
+plain ASCII, and drops the degree sign (`71C`, not `71°C`). It also forces the
+ascii graphs, so `--graphs` and `graphs` are ignored in that mode. Set it with
+`--glyph-mode`, the `GPUR_GLYPH_MODE` environment variable or the `glyph_mode`
+config key, each `auto`, `unicode` or `ascii` (case-insensitive). The flag wins
+over the variable, which wins over the config, which wins over auto; a value
+that is not one of the three is an error rather than a silent `auto`. `--json`
+is data and is never changed.
+
+`auto` decides by these rules, the first match winning:
+
+1. `TERM` (non-empty, case-insensitively) is `dumb`, `linux` or a numbered DEC
+   VT (`vt` and digits, optionally `-` and a suffix: `vt100`, `vt220`,
+   `vt100-am`; never a name containing `color`) gives ASCII. These are checked
+   before the locale: a Linux console font holds at most 512 glyphs, so braille
+   and most symbols are missing even under a UTF-8 locale, and a numbered VT is
+   a DEC terminal or an emulation of one. `vte`, `vte-256color`, `vt100-color`
+   and `xterm-vt220` are not caught here.
+2. The first non-empty of `LC_ALL`, `LC_CTYPE`, `LANG` (POSIX precedence) names
+   a codeset after `.` and before `@`, case-insensitively `utf8` or `utf-8`:
+   Unicode. Any other codeset, or none at all (`C`, `POSIX`, `en_US`,
+   `en_US.ISO-8859-1`), gives ASCII. A bare codeset with no `.` (`UTF-8`,
+   `utf8`) counts as one: macOS sets `LC_CTYPE=UTF-8`, and ssh forwards it as it
+   is.
+3. None of the three set gives Unicode. Windows normally sets none of them, and
+   its consoles draw Unicode; this path has not been run on a Windows machine.
+
+A `TERM` or locale variable whose value is not UTF-8 counts as unset, like an
+empty one; a `GPUR_GLYPH_MODE` that is not UTF-8 is an error. Not covered, and
+non-ASCII in every mode: the `--help` banner and the clap `about` text, the
+`stdout is not a terminal — …` error on stderr, and backend errors that `--once`
+re-raises.
 
 ### Persisted UI state
 

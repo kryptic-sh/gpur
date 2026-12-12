@@ -132,6 +132,13 @@ impl Tui {
         // `("NO_COLOR", Some("1"))` override in the no_color test replaces it.
         cmd.env("NO_COLOR", "");
         cmd.env_remove("WT_SESSION");
+        // Same for the glyph set: a parent's `LANG=C` or `LC_ALL` would make
+        // the app draw ASCII and every Unicode assertion here fail. Pinned
+        // to a UTF-8 locale; a caller's env entry still overrides it.
+        cmd.env("LANG", "C.UTF-8");
+        cmd.env_remove("LC_ALL");
+        cmd.env_remove("LC_CTYPE");
+        cmd.env_remove("GPUR_GLYPH_MODE");
         cmd.env("XDG_CONFIG_HOME", &home.0);
         cmd.env("XDG_CACHE_HOME", &home.0);
         cmd.env("XDG_DATA_HOME", &home.0);

@@ -1,6 +1,7 @@
 use crate::app::{App, GraphStyle, SessionStats};
 use crate::backend::GpuSnapshot;
 use crate::theme::UiTheme;
+use capr::Glyphs;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Style};
@@ -12,7 +13,34 @@ use ratatui::widgets::{
 /// Minimum rows for an unfolded GPU card (borders + meters + info + waveform).
 const CARD_MIN: u16 = 8;
 
+/// The Celsius unit a temperature readout carries: `°C`, or `C` in ASCII
+/// (`71C`). Built at the source because the ASCII pass can replace a cell but
+/// never remove one.
+pub(crate) fn celsius(glyphs: Glyphs) -> &'static str {
+    match glyphs {
+        Glyphs::Unicode => "°C",
+        Glyphs::Ascii => "C",
+    }
+}
+
+/// The bare degree sign the secondary sensors carry (`junc 71°`), or nothing
+/// in ASCII (`junc 71`), for the same reason as [`celsius`].
+fn degree(glyphs: Glyphs) -> &'static str {
+    match glyphs {
+        Glyphs::Unicode => "°",
+        Glyphs::Ascii => "",
+    }
+}
+
+/// Draw the whole frame, then rewrite it for the resolved glyph set — the
+/// last step, so the splash, the popups and every pane go through it. A
+/// no-op under Unicode; see [`capr::sanitize_glyphs`].
 pub fn draw(frame: &mut Frame, app: &mut App) {
+    draw_frame(frame, app);
+    capr::sanitize_glyphs(frame.buffer_mut(), app.theme.glyphs, &[]);
+}
+
+fn draw_frame(frame: &mut Frame, app: &mut App) {
     let area = frame.area();
     frame.render_widget(
         Block::new().style(Style::new().bg(app.theme.bg).fg(app.theme.fg)),
@@ -385,7 +413,7 @@ fn mem_secondary_value(gpu: &GpuSnapshot) -> String {
 fn temp_span(t: &UiTheme, gpu: &GpuSnapshot, c: f64, lead: &str, trail: &str) -> Span<'static> {
     let source = if gpu.temp_is_package { "pkg " } else { "" };
     Span::styled(
-        format!("{lead}{source}{c:.0}°C{trail}"),
+        format!("{lead}{source}{c:.0}{}{trail}", celsius(t.glyphs)),
         t.temp_style(c, gpu.temp_slowdown_c),
     )
 }
@@ -580,11 +608,12 @@ fn draw_gpu(frame: &mut Frame, area: Rect, app: &App, gpu: &GpuSnapshot, idx: us
             ));
         }
         info.push(temp_span(t, gpu, c, " ", " "));
+        let deg = degree(t.glyphs);
         if let Some(j) = gpu.temp_junction_c {
-            info.push(Span::styled(format!("junc {j:.0}° "), t.dim));
+            info.push(Span::styled(format!("junc {j:.0}{deg} "), t.dim));
         }
         if let Some(m) = gpu.temp_mem_c {
-            info.push(Span::styled(format!("mem {m:.0}° "), t.dim));
+            info.push(Span::styled(format!("mem {m:.0}{deg} "), t.dim));
         }
         info.push(Span::raw(" "));
     }
@@ -647,7 +676,7 @@ fn session_line(s: &SessionStats, t: &UiTheme) -> Option<Line<'static>> {
     let fmt = |v: Option<f64>, unit: &str| v.map(|v| format!("{v:>3.0}{unit}"));
     let peak: Vec<String> = [
         fmt(s.max_util_pct, "%"),
-        fmt(s.max_temp_c, "°C"),
+        fmt(s.max_temp_c, celsius(t.glyphs)),
         fmt(s.max_power_w, "W"),
     ]
     .into_iter()
@@ -1994,5 +2023,232 @@ mod tests {
             Some(0),
         ];
         assert_eq!(mini_spark(&braille, 100, GraphStyle::Braille), "⣀ ⣿ ⣀");
+    }
+
+    // --- glyph modes -----------------------------------------------------
+
+    /// A polled two-GPU mock session with every Unicode-bearing element on
+    /// screen: the header's error and status, a throttle badge, both GPU
+    /// cards (one folded), the waveform and sparklines, the process table
+    /// with a non-ASCII command, and a sort arrow and filter in its caption.
+    fn glyph_app(glyphs: Glyphs) -> App {
+        let mut theme = color_theme();
+        theme.glyphs = glyphs;
+        let mut app = App::new(
+            crate::backend::detect(Some(2), None).unwrap(),
+            theme,
+            crate::app::AppOptions {
+                tick_ms: 1000,
+                tick_explicit: false,
+                history_len: 60,
+                no_splash: true,
+                // What `main::graph_style` picks for each glyph set.
+                graph_style: if glyphs.is_ascii() {
+                    GraphStyle::Ascii
+                } else {
+                    GraphStyle::Braille
+                },
+                source: crate::backend::BackendSource::Live,
+                log: None,
+            },
+        );
+        for _ in 0..3 {
+            app.poll();
+        }
+        app.gpus[0].throttle = Some("power-limit".into());
+        app.poll_error = Some("sensor gone".into());
+        app.status = Some((
+            "log write failed — logging disabled".into(),
+            std::time::Instant::now(),
+        ));
+        app.all_procs[0].command = "/usr/bin/rendérér --日本".into();
+        app.sort_desc = false;
+        app.filter = "x".into();
+        // Select card 1, fold it with a second press, then select card 0.
+        for i in [1, 1, 0] {
+            app.apply(crate::keys::Action::Digit(i));
+        }
+        assert!(app.is_folded(1) && app.selected == 0);
+        app
+    }
+
+    /// The states the frame test walks: the dashboard, the help popup, the
+    /// kill dialog, the filter prompt with its block cursor, and the splash
+    /// partway through its animation.
+    fn glyph_states(glyphs: Glyphs) -> Vec<(&'static str, App)> {
+        let base = || glyph_app(glyphs);
+        let mut help = base();
+        help.show_help = true;
+        let mut confirm = base();
+        confirm.pending_kill = Some(crate::app::PendingKill {
+            pid: 4242,
+            start_time: 0,
+            force: false,
+            command: "/usr/bin/rendérér".into(),
+            #[cfg(target_os = "linux")]
+            start_ticks: None,
+        });
+        confirm.input_mode = crate::app::InputMode::Confirm;
+        let mut filter = base();
+        filter.input_mode = crate::app::InputMode::Filter;
+        filter.filter_input = "gpu".into();
+        let mut splash = base();
+        splash.splash_skipped = false;
+        splash.started = std::time::Instant::now() - std::time::Duration::from_millis(1000);
+        vec![
+            ("dashboard", base()),
+            ("help", help),
+            ("confirm", confirm),
+            ("filter", filter),
+            ("splash", splash),
+        ]
+    }
+
+    const GW: u16 = 120;
+    const GH: u16 = 36;
+
+    fn frame_with(app: &mut App, draw: fn(&mut Frame, &mut App)) -> ratatui::buffer::Buffer {
+        let mut term = Terminal::new(TestBackend::new(GW, GH)).unwrap();
+        term.draw(|f| draw(f, app)).unwrap();
+        term.backend().buffer().clone()
+    }
+
+    fn non_ascii(buf: &ratatui::buffer::Buffer) -> Vec<String> {
+        buf.content
+            .iter()
+            .map(|c| c.symbol())
+            .filter(|s| !s.is_ascii())
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// Every cell of an ASCII frame is ASCII, in every state. The same states
+    /// drawn without the pass are checked to hold Unicode first, so the test
+    /// cannot pass on frames that never had anything to rewrite.
+    #[test]
+    fn an_ascii_frame_is_ascii_in_every_cell() {
+        for (state, mut app) in glyph_states(Glyphs::Ascii) {
+            assert_eq!(app.graph_style, GraphStyle::Ascii);
+            let unsanitized = frame_with(&mut app, draw_frame);
+            assert!(
+                !non_ascii(&unsanitized).is_empty(),
+                "{state}: nothing non-ASCII was drawn, so the pass is untested"
+            );
+            let frame = frame_with(&mut app, draw);
+            let left = non_ascii(&frame);
+            assert!(left.is_empty(), "{state}: non-ASCII cells {left:?}");
+            // The pass rewrites cells and never moves them: every cell that
+            // was already ASCII is identical afterwards, except the
+            // continuation cells a wide symbol covers. Those are drawn empty
+            // and the pass writes the rest of the wide symbol's ASCII
+            // replacement (`日` as `??`) into them. The splash is animated
+            // against the wall clock, so two draws differ anyway.
+            if state != "splash" {
+                let width = usize::from(unsanitized.area.width);
+                for (row, (raws, outs)) in unsanitized
+                    .content
+                    .chunks(width)
+                    .zip(frame.content.chunks(width))
+                    .enumerate()
+                {
+                    let mut covered = 0;
+                    for (x, (raw, out)) in raws.iter().zip(outs).enumerate() {
+                        if covered > 0 {
+                            covered -= 1;
+                            continue;
+                        }
+                        covered = Span::raw(raw.symbol()).width().saturating_sub(1);
+                        if raw.symbol().is_ascii() {
+                            assert_eq!(raw, out, "{state}: cell ({x}, {row}) changed");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The splash art is U+2588 blocks, and the pass turns them into `#`.
+    #[test]
+    fn the_ascii_splash_draws_its_art_in_hashes() {
+        let mut app = glyph_states(Glyphs::Ascii).pop().unwrap().1;
+        assert!(app.splash_active());
+        let raw = frame_with(&mut app, draw_frame);
+        let frame = frame_with(&mut app, draw);
+        let blocks = raw.content.iter().filter(|c| c.symbol() == "█").count();
+        assert!(blocks > 0, "the splash drew no art");
+        for (r, f) in raw.content.iter().zip(&frame.content) {
+            if r.symbol() == "█" {
+                assert_eq!(f.symbol(), "#");
+            }
+        }
+    }
+
+    /// Every rune the Unicode frame draws has a real ASCII form, not the `?`
+    /// fallback. The exception is the injected non-ASCII command, which is
+    /// meant to fall back.
+    #[test]
+    fn every_drawn_rune_has_an_ascii_form() {
+        let mut seen = std::collections::BTreeSet::new();
+        for (_, mut app) in glyph_states(Glyphs::Unicode) {
+            for sym in non_ascii(&frame_with(&mut app, draw)) {
+                seen.extend(sym.chars());
+            }
+            app.graph_style = GraphStyle::Block;
+            for sym in non_ascii(&frame_with(&mut app, draw)) {
+                seen.extend(sym.chars());
+            }
+        }
+        assert!(seen.contains(&'╭') && seen.contains(&'▸'), "{seen:?}");
+        let unmapped: Vec<char> = seen
+            .into_iter()
+            .filter(|&c| !"é日本".contains(c))
+            .filter(|&c| capr::sanitize_symbol(&c.to_string(), Glyphs::Ascii, &[]).starts_with('?'))
+            .collect();
+        assert!(unmapped.is_empty(), "drawn but unmapped: {unmapped:?}");
+    }
+
+    /// Unicode leaves the drawn frame exactly as drawn.
+    #[test]
+    fn a_unicode_frame_is_untouched() {
+        for (state, mut app) in glyph_states(Glyphs::Unicode) {
+            if state == "splash" {
+                // Animated against the wall clock, so two draws differ anyway.
+                continue;
+            }
+            let raw = frame_with(&mut app, draw_frame);
+            let frame = frame_with(&mut app, draw);
+            assert_eq!(frame, raw, "{state}");
+            assert!(!non_ascii(&frame).is_empty(), "{state}");
+        }
+    }
+
+    /// ASCII temperature text drops the degree sign at the source: a digit is
+    /// followed directly by `C`, and neither the sign nor the pass's `'`
+    /// replacement for it is drawn.
+    #[test]
+    fn ascii_temperatures_carry_no_degree_sign() {
+        let mut app = glyph_app(Glyphs::Ascii);
+        let frame = frame_with(&mut app, draw);
+        let text: String = frame.content.iter().map(|c| c.symbol()).collect();
+        assert!(!text.contains('°') && !text.contains("'C"), "{text}");
+        let chars: Vec<char> = text.chars().collect();
+        assert!(
+            chars
+                .windows(2)
+                .any(|w| w[0].is_ascii_digit() && w[1] == 'C'),
+            "no Celsius readout like 71C: {text}"
+        );
+        let junc = text
+            .split("junc ")
+            .nth(1)
+            .and_then(|rest| rest.split(' ').next())
+            .unwrap_or_else(|| panic!("no junction readout: {text}"));
+        assert!(
+            !junc.is_empty() && junc.chars().all(|c| c.is_ascii_digit()),
+            "junction readout {junc:?}"
+        );
+        let unicode = frame_with(&mut glyph_app(Glyphs::Unicode), draw);
+        let utext: String = unicode.content.iter().map(|c| c.symbol()).collect();
+        assert!(utext.contains("°C"), "{utext}");
     }
 }

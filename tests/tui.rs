@@ -19,7 +19,7 @@ const WHEEL_DOWN: u8 = 65;
 /// lines never qualify: their first cell is a label or a graph glyph, and
 /// the PCIe readout's `MiB/s` sits behind one of those.
 fn row_pid(line: &str) -> Option<u32> {
-    let l = line.trim_start_matches('│').trim_start();
+    let l = line.trim_start_matches(['│', '|']).trim_start();
     if !l.contains("MiB") {
         return None;
     }

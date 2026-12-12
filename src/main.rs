@@ -56,7 +56,9 @@ fn main() -> Result<()> {
     let tick_ms = app::clamp_tick_ms(cli.tick_ms.or(saved_tick).unwrap_or(cfg.tick_ms));
     let theme_path = cli.theme.clone().or(cfg.theme.clone());
 
+    let glyphs = resolve_glyphs(cli.glyph_mode, &cfg.glyph_mode, |key| std::env::var_os(key))?;
     let mut theme = theme::load(theme_path.as_deref(), theme::detect_color_mode())?;
+    theme.glyphs = glyphs;
     if cfg.transparent {
         theme.bg = ratatui::style::Color::Reset;
     }
@@ -64,15 +66,7 @@ fn main() -> Result<()> {
     // failures re-runs exactly this detection — see `App::poll_inner`.
     let source = backend::BackendSource::from_cli(cli.mock, cli.replay.clone());
     let backend = source.detect()?;
-    let graph_style = match cli.graphs {
-        Some(s) => s,
-        None => app::GraphStyle::from_config(&cfg.graphs).ok_or_else(|| {
-            anyhow::anyhow!(
-                "unknown graphs value {:?} in config (expected braille, block, or ascii)",
-                cfg.graphs
-            )
-        })?,
-    };
+    let graph_style = graph_style(cli.graphs, &cfg.graphs, glyphs)?;
     // A pipe, a cron job or a CI runner has no terminal to put into raw
     // mode; ratatui::init() would unwrap the error into a panic backtrace.
     // The check runs before `open_log` and the first `app.poll()`: a session
@@ -144,6 +138,74 @@ fn main() -> Result<()> {
     restore_extras();
     ratatui::restore();
     result
+}
+
+/// The environment variable that overrides the config's `glyph_mode`.
+const GLYPH_MODE_ENV: &str = "GPUR_GLYPH_MODE";
+
+/// The resolved glyph set: `--glyph-mode` over `GPUR_GLYPH_MODE` over the
+/// config's `glyph_mode`, with `auto` decided from `env`. A variable set to
+/// the empty string counts as unset; any other value that is not a mode is an
+/// error rather than a silent `auto`, like a bad config value. Each source is
+/// only read when the ones above it are absent.
+fn resolve_glyphs(
+    cli: Option<capr::GlyphMode>,
+    config: &str,
+    env: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> Result<capr::Glyphs> {
+    let mode = match cli {
+        Some(mode) => mode,
+        None => match env(GLYPH_MODE_ENV).filter(|v| !v.is_empty()) {
+            Some(raw) => raw
+                .to_str()
+                .ok_or_else(|| anyhow::anyhow!("{GLYPH_MODE_ENV} is not valid UTF-8"))?
+                .parse()
+                .map_err(|e| anyhow::anyhow!("{GLYPH_MODE_ENV}: {e}"))?,
+            None => config
+                .parse()
+                .map_err(|e| anyhow::anyhow!("config glyph_mode: {e}"))?,
+        },
+    };
+    Ok(mode.resolve_with(env))
+}
+
+/// `line` as plain-text output under `glyphs`: unchanged in Unicode; in ASCII
+/// each char goes through capr's width-preserving table, so a non-ASCII GPU
+/// or process name prints as the same columns of ASCII (`日` as `??`). Each
+/// char is mapped alone, so a multi-scalar grapheme (a ZWJ emoji) can print
+/// wider than it was drawn, which is acceptable for `--once`.
+fn ascii_text(line: &str, glyphs: capr::Glyphs) -> String {
+    if !glyphs.is_ascii() {
+        return line.to_string();
+    }
+    line.chars()
+        .map(|c| capr::sanitize_symbol(c.encode_utf8(&mut [0; 4]), glyphs, &[]).into_owned())
+        .collect()
+}
+
+/// The graph glyph set: `--graphs` over the config's `graphs`, except that an
+/// ASCII frame always draws the ascii graphs. The final ASCII pass would turn
+/// braille into a wall of `|` and every block level into `#`, so neither
+/// carries a shape there. The config value is still checked, so a typo is
+/// reported in either glyph mode.
+fn graph_style(
+    cli: Option<app::GraphStyle>,
+    config: &str,
+    glyphs: capr::Glyphs,
+) -> Result<app::GraphStyle> {
+    let chosen = match cli {
+        Some(s) => s,
+        None => app::GraphStyle::from_config(config).ok_or_else(|| {
+            anyhow::anyhow!(
+                "unknown graphs value {config:?} in config (expected braille, block, or ascii)"
+            )
+        })?,
+    };
+    Ok(if glyphs.is_ascii() {
+        app::GraphStyle::Ascii
+    } else {
+        chosen
+    })
 }
 
 /// Bail out of a setup step that failed after `ratatui::try_init` put the tty
@@ -265,6 +327,11 @@ fn snapshot(app: &mut App, json: bool, tick_ms: u64) -> Result<()> {
         return Ok(());
     }
 
+    // Plain text follows the resolved glyph set like the TUI does: the
+    // degree sign is left out at the source, and anything else non-ASCII (a
+    // GPU or process name) goes through the same width-preserving table as
+    // the frame.
+    let glyphs = app.theme.glyphs;
     // `n/a` rather than a fabricated 0: a metric the backend cannot read must
     // not print as a confident "idle"/"empty" in a scriptable output either.
     let mib = |b: Option<u64>| b.map(ui::mib).unwrap_or_else(|| "n/a".to_string());
@@ -293,12 +360,12 @@ fn snapshot(app: &mut App, json: bool, tick_ms: u64) -> Result<()> {
         }
         if let Some(t) = g.temperature_c {
             let source = if g.temp_is_package { "pkg " } else { "" };
-            line.push_str(&format!("  {source}{t:.0}°C"));
+            line.push_str(&format!("  {source}{t:.0}{}", ui::celsius(glyphs)));
         }
         if let Some(w) = g.power_w {
             line.push_str(&format!("  {w:.0}W"));
         }
-        println!("{line}");
+        println!("{}", ascii_text(&line, glyphs));
     }
     // Same rows the JSON record carries: unfiltered, deterministic order.
     //
@@ -311,7 +378,7 @@ fn snapshot(app: &mut App, json: bool, tick_ms: u64) -> Result<()> {
     // column follows the utilization column beside it.
     let proc_mib = |b: Option<u64>| b.map(ui::mib).unwrap_or_else(|| "-".to_string());
     for p in &app.all_procs {
-        println!(
+        let line = format!(
             "  pid {:>7}  gpu {}  {:>4}  {:>8}  {}",
             p.pid,
             p.gpu_index,
@@ -321,6 +388,7 @@ fn snapshot(app: &mut App, json: bool, tick_ms: u64) -> Result<()> {
             proc_mib(p.gpu_mem_bytes),
             strip_controls(&p.command),
         );
+        println!("{}", ascii_text(&line, glyphs));
     }
     Ok(())
 }
@@ -515,6 +583,96 @@ mod tests {
         // 990 ms into the tick: the poll is 10 ms away, the frame 60 ms.
         let t = event_timeout(true, 1000, Duration::ZERO, Duration::from_millis(990));
         assert_eq!(t, Duration::from_millis(10));
+    }
+
+    /// An ASCII frame draws ascii graphs whatever was asked for; a Unicode one
+    /// keeps the choice. A bad config value is still an error under ASCII.
+    #[test]
+    fn ascii_glyphs_force_the_ascii_graphs() {
+        use app::GraphStyle;
+        use capr::Glyphs;
+        assert_eq!(
+            graph_style(Some(GraphStyle::Braille), "block", Glyphs::Ascii).unwrap(),
+            GraphStyle::Ascii
+        );
+        assert_eq!(
+            graph_style(None, "braille", Glyphs::Ascii).unwrap(),
+            GraphStyle::Ascii
+        );
+        assert_eq!(
+            graph_style(Some(GraphStyle::Braille), "ascii", Glyphs::Unicode).unwrap(),
+            GraphStyle::Braille
+        );
+        assert_eq!(
+            graph_style(None, "block", Glyphs::Unicode).unwrap(),
+            GraphStyle::Block
+        );
+        let err = graph_style(None, "dots", Glyphs::Ascii)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("expected braille, block, or ascii"), "{err}");
+    }
+
+    fn env_of<'a>(
+        vars: &'a [(&'a str, &'a str)],
+    ) -> impl Fn(&str) -> Option<std::ffi::OsString> + 'a {
+        move |key| {
+            vars.iter()
+                .find(|(k, _)| *k == key)
+                .map(|(_, v)| (*v).into())
+        }
+    }
+
+    /// The flag beats `GPUR_GLYPH_MODE`, which beats the config, which beats
+    /// auto; an empty variable is unset and a bad value is an error naming
+    /// where it came from.
+    #[test]
+    fn glyph_mode_precedence_and_bad_values() {
+        use capr::{GlyphMode, Glyphs};
+        let env = [("GPUR_GLYPH_MODE", "ascii"), ("LANG", "C.UTF-8")];
+        let r = |cli, config, vars: &[(&str, &str)]| resolve_glyphs(cli, config, env_of(vars));
+        assert_eq!(
+            r(Some(GlyphMode::Unicode), "ascii", &env).unwrap(),
+            Glyphs::Unicode
+        );
+        assert_eq!(r(None, "unicode", &env).unwrap(), Glyphs::Ascii);
+        assert_eq!(
+            r(None, "ascii", &[("LANG", "C.UTF-8")]).unwrap(),
+            Glyphs::Ascii
+        );
+        assert_eq!(
+            r(None, "auto", &[("LANG", "C.UTF-8")]).unwrap(),
+            Glyphs::Unicode
+        );
+        assert_eq!(r(None, "auto", &[("LANG", "C")]).unwrap(), Glyphs::Ascii);
+        assert_eq!(
+            r(None, "unicode", &[("GPUR_GLYPH_MODE", ""), ("LANG", "C")]).unwrap(),
+            Glyphs::Unicode
+        );
+        let err = r(None, "auto", &[("GPUR_GLYPH_MODE", "fancy")])
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("GPUR_GLYPH_MODE") && err.contains("fancy"),
+            "{err}"
+        );
+        let err = r(None, "nope", &[]).unwrap_err().to_string();
+        assert!(
+            err.contains("config glyph_mode") && err.contains("nope"),
+            "{err}"
+        );
+        // A bad lower source is not read once a higher one decides.
+        assert!(r(Some(GlyphMode::Ascii), "nope", &[("GPUR_GLYPH_MODE", "x")]).is_ok());
+    }
+
+    /// `--once` text: untouched in Unicode, one ASCII cell per cell in ASCII.
+    #[test]
+    fn plain_text_follows_the_glyph_set() {
+        let line = "Rädeon 日 71°C";
+        assert_eq!(ascii_text(line, capr::Glyphs::Unicode), line);
+        let ascii = ascii_text(line, capr::Glyphs::Ascii);
+        assert!(ascii.is_ascii(), "{ascii}");
+        assert!(ascii.starts_with("R?deon"), "{ascii}");
     }
 
     /// Outside the splash both clocks are the tick, so a fresh draw waits a

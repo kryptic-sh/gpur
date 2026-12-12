@@ -16,6 +16,11 @@ pub struct GpurConfig {
     pub history_len: usize,
     /// Graph glyph set: "braille" (default), "block", or "ascii".
     pub graphs: String,
+    /// Glyph set for the whole frame: "auto" (default), "unicode", or
+    /// "ascii". Auto decides from `TERM` and the locale by the rules in
+    /// capr's `GlyphMode` docs. ASCII forces the ascii graphs whatever
+    /// `graphs` says. `GPUR_GLYPH_MODE` and `--glyph-mode` override it.
+    pub glyph_mode: String,
     /// Show the process list under the GPU cards. Default true.
     pub show_processes: bool,
     /// Leave the page background unpainted, so the terminal's own background
@@ -31,6 +36,7 @@ impl Default for GpurConfig {
             theme: None,
             history_len: 300,
             graphs: "braille".into(),
+            glyph_mode: "auto".into(),
             show_processes: true,
             transparent: true,
         }

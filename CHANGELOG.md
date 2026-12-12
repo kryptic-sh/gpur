@@ -8,6 +8,23 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- **An ASCII glyph mode.** The new `glyph_mode` config key, `GPUR_GLYPH_MODE`
+  environment variable and `--glyph-mode` flag take `auto` (default), `unicode`
+  or `ascii`; the flag wins over the variable, which wins over the config, and a
+  bad value is an error. `ascii` draws the whole frame (borders, arrows, meters,
+  splash, popups) in ASCII, one cell per cell, and `--once` follows it, while
+  `--json` is unchanged. `auto` picks ASCII when `TERM` is `dumb`, `linux` or a
+  numbered DEC VT (`vt100`, `vt220`), or when the first non-empty of `LC_ALL`,
+  `LC_CTYPE`, `LANG` names a codeset other than UTF-8 (`C`, `POSIX`); with none
+  of them set it picks Unicode. ASCII mode forces the ascii graphs whatever
+  `--graphs` or `graphs` says, and drops the degree sign from temperatures
+  (`71C`). **With the default `auto`, this changes what existing setups see:**
+  on `TERM=linux`, `TERM=dumb`, a numbered VT or a `C`/`POSIX`/non-UTF-8 locale,
+  the frame and the `--once` text are now ASCII (`71C`, and `?` for a non-ASCII
+  name); set `glyph_mode = "unicode"` to keep Unicode.
+
 ## [0.13.9] - 2026-12-01
 
 ### Added

@@ -22,33 +22,12 @@ the last holdout, because a waveform has no glyph for absent — in 0.11.1.
 
 ---
 
-## ASCII glyph mode, parked for capr (asked by the owner, 2026-12-12)
+## ASCII glyph mode follow-ups
 
-gpur needs a real ASCII mode: today only the graphs have one (`--graphs ascii`),
-while borders, `·`, `▸`, `⚠`, arrows, meters, `°C` and the splash stay Unicode
-on a non-UTF-8 locale, `TERM=dumb` or the Linux console. The owner chose to wait
-for the shared crate **capr** (repo `kryptic-sh/capr`), which hjkl, tmxr, gpur
-and hrdr will all use, rather than ship a gpur-only copy.
+The glyph mode is implemented on top of the shared crate capr; these are the
+open items.
 
-- **Parked work:** branch `wip/ascii-mode` (one commit on `d00f25f`). It is
-  unreviewed and unformatted, README and CHANGELOG are not written, and clippy
-  and the full suite were not run on its final tree (the coder reported
-  `309 passed` for `--bin gpur` before its last test edit and `21 passed` for
-  `--test smoke`). `src/glyphs.rs` is the generic part capr replaces. What
-  carries over: `glyph_mode` config key, `GPUR_GLYPH_MODE`, `--glyph-mode` (the
-  flag wins over the env var, which wins over the config; bad values are fatal);
-  ASCII forcing `GraphStyle::Ascii`; `celsius`/`degree` dropping `°` at the
-  source; `ASCII_EXTRA` (`■`, `␣`); the `--once` line mapping; the all-ASCII
-  frame tests; and the test harnesses pinning `LANG=C.UTF-8` so `°C` assertions
-  survive a `LANG=C` runner.
-- **To finish once capr 0.1.0 is published:** rebase the branch, replace
-  `src/glyphs.rs` with capr (`sanitize` glyphs-only at the end of `ui::draw`,
-  `sanitize_symbol` for `--once`, `GlyphMode: FromStr` for the settings) and
-  drop `ASCII_EXTRA`: capr's base table maps every glyph gpur draws, `■` → `#`,
-  `␣` → `_` and `°` → `'` included, each under a coverage test there, write the
-  README and CHANGELOG, then the normal coder–reviewer loop. Adding capr is a
-  new dependency, already approved by the owner's choice of it.
-- **Colour, a follow-up:** replace `theme::detect_color_mode` and its own
+- **Colour:** replace `theme::detect_color_mode` and its own
   `rgb_to_256`/`rgb_to_16` with capr's detection and `map_color`, and add a
   `--color` / `GPUR_COLOR` / `color` override, which gpur lacks. capr's auto
   order differs a little from gpur's (it also reads `-direct` and known
@@ -57,7 +36,9 @@ and hrdr will all use, rather than ship a gpur-only copy.
 - **Inside a tmxr pane** gpur sees `TERM=tmux-256color` and the server's locale,
   so it draws Unicode; tmxr maps the cells for an ASCII client itself through
   capr's table. Expected, not a bug.
-- **Not covered:** the clap `--help` banner prints the `█` art in every mode.
+- **Not covered:** these stay non-ASCII in ASCII mode: the clap `--help` banner
+  (`█` art) and the `about` text's `—`, the `stdout is not a terminal — …` error
+  on stderr, and backend errors that `snapshot` re-raises.
 
 ## Scope PR CI runs to the jobs a change needs (asked by the owner, 2026-11-28)
 

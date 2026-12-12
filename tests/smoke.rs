@@ -30,6 +30,15 @@ impl Sandbox {
         cmd.env("XDG_CONFIG_HOME", &self.0);
         cmd.env("XDG_CACHE_HOME", &self.0);
         cmd.env("XDG_DATA_HOME", &self.0);
+        // The glyph set is detected from the locale and `TERM`, so a CI
+        // runner with `LANG=C` or `TERM=dumb` would turn every `°C` assertion
+        // below into an ASCII one. Pin a UTF-8 terminal; the glyph tests
+        // override these where they mean to.
+        cmd.env("TERM", "xterm-256color");
+        cmd.env("LANG", "C.UTF-8");
+        cmd.env_remove("LC_ALL");
+        cmd.env_remove("LC_CTYPE");
+        cmd.env_remove("GPUR_GLYPH_MODE");
         cmd
     }
 }
@@ -653,5 +662,156 @@ fn config_is_read_from_the_sandboxed_xdg_dir() {
     assert!(
         err.contains("unknown graphs value"),
         "config not loaded from XDG_CONFIG_HOME: {err}"
+    );
+}
+
+/// `--once` under ASCII glyphs: the degree sign is left out at the source
+/// (`71C`), and a recorded non-ASCII name is mapped to ASCII of the same
+/// width, so every byte of the output is ASCII. `--json` is data, not display,
+/// and keeps the name as recorded.
+#[test]
+fn once_follows_the_ascii_glyph_mode() {
+    let sb = Sandbox::new("once-ascii");
+    let out = sb
+        .cmd()
+        .args([
+            "--mock",
+            "--once",
+            "--tick-ms",
+            "100",
+            "--glyph-mode",
+            "ascii",
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let s = String::from_utf8(out.stdout).unwrap();
+    assert!(s.is_ascii(), "non-ASCII in ascii --once output:\n{s}");
+    for line in s.lines().filter(|l| !l.starts_with("  pid ")) {
+        let temp = line
+            .split_whitespace()
+            .find(|w| w.ends_with('C') && w[..w.len() - 1].parse::<u32>().is_ok());
+        assert!(temp.is_some(), "no bare Celsius readout: {line:?}");
+    }
+
+    let log = sb.path().join("rec.jsonl");
+    std::fs::write(
+        &log,
+        concat!(
+            r#"{"gpus":[{"name":"Rädeon GPU","temperature_c":71.0}],"#,
+            r#""processes":[{"pid":1,"gpu_index":0,"command":"rendérér"}]}"#,
+            "\n"
+        ),
+    )
+    .unwrap();
+    let replay = |args: &[&str]| {
+        let out = sb
+            .cmd()
+            .args(["--tick-ms", "100", "--replay"])
+            .arg(&log)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let ascii = replay(&["--once", "--glyph-mode", "ascii"]);
+    assert!(ascii.is_ascii(), "{ascii}");
+    assert!(
+        ascii.contains("R?deon GPU") && ascii.contains("71C"),
+        "{ascii}"
+    );
+    assert!(ascii.contains("rend?r?r"), "{ascii}");
+    let unicode = replay(&["--once", "--glyph-mode", "unicode"]);
+    assert!(
+        unicode.contains("Rädeon GPU") && unicode.contains("71°C"),
+        "{unicode}"
+    );
+    let widths = |s: &str| s.lines().map(|l| l.chars().count()).collect::<Vec<_>>();
+    assert_eq!(
+        widths(&ascii),
+        widths(&unicode.replace('°', "")),
+        "only the degree sign may change a line's length"
+    );
+    let json = replay(&["--json", "--glyph-mode", "ascii"]);
+    assert!(json.contains("Rädeon GPU"), "{json}");
+}
+
+/// `GPUR_GLYPH_MODE` beats the config and is beaten by the flag, and auto
+/// reads the locale end to end.
+#[test]
+fn glyph_mode_precedence_reaches_the_binary() {
+    let sb = Sandbox::new("glyph-env");
+    let dir = sb.path().join("gpur");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("config.toml"), "glyph_mode = \"unicode\"\n").unwrap();
+    let once = |env: &[(&str, &str)], args: &[&str]| {
+        let mut cmd = sb.cmd();
+        cmd.args(["--mock", "--once", "--tick-ms", "100"])
+            .args(args);
+        for (k, v) in env {
+            cmd.env(k, v);
+        }
+        let out = cmd.output().unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap()
+    };
+    assert!(once(&[], &[]).contains("°C"), "config unicode");
+    assert!(
+        !once(&[("GPUR_GLYPH_MODE", "ascii")], &[]).contains('°'),
+        "env over config"
+    );
+    assert!(
+        once(
+            &[("GPUR_GLYPH_MODE", "ascii")],
+            &["--glyph-mode", "unicode"]
+        )
+        .contains("°C"),
+        "flag over env"
+    );
+    std::fs::write(dir.join("config.toml"), "glyph_mode = \"auto\"\n").unwrap();
+    assert!(once(&[("LANG", "C")], &[]).is_ascii(), "auto under LANG=C");
+    assert!(once(&[], &[]).contains("°C"), "auto under C.UTF-8");
+}
+
+/// A bad glyph mode is an error naming the expected values, from the
+/// environment as from the config — never a silent `auto`.
+#[test]
+fn a_bad_glyph_mode_is_an_error() {
+    let sb = Sandbox::new("glyph-bad");
+    let out = sb
+        .cmd()
+        .env("GPUR_GLYPH_MODE", "fancy")
+        .args(["--mock", "--once", "--tick-ms", "100"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("GPUR_GLYPH_MODE") && err.contains("expected auto, unicode or ascii"),
+        "{err}"
+    );
+
+    let dir = sb.path().join("gpur");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("config.toml"), "glyph_mode = \"nope\"\n").unwrap();
+    let out = sb
+        .cmd()
+        .args(["--mock", "--once", "--tick-ms", "100"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("config glyph_mode") && err.contains("expected auto, unicode or ascii"),
+        "{err}"
     );
 }
