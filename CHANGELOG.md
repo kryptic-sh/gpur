@@ -25,6 +25,13 @@ and this project adheres to
   the frame and the `--once` text are now ASCII (`71C`, and `?` for a non-ASCII
   name); set `glyph_mode = "unicode"` to keep Unicode.
 
+### Fixed
+
+- **Dependencies updated to clear the `cargo-deny` advisories.** `cargo update`
+  moves `serde_json` to 1.0.157, which fixes RUSTSEC-2026-0649,
+  RUSTSEC-2026-0650 and RUSTSEC-2026-0659, and moves `serde`, `serde_core` and
+  `serde_derive` off the yanked 1.0.229 to 1.0.230.
+
 ## [0.13.9] - 2026-12-01
 
 ### Added
