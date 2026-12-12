@@ -91,6 +91,18 @@ whose inputs changed, judged from the PR's changed files. Not started.
   that installs `cargo-audit` with `taiki-e/install-action@v2` and runs plain
   `cargo audit`, which fails only on vulnerabilities (unmaintained and yanked
   crates are warnings).
+- **The Alpine `.apk` release job fails on `abuild`'s key path, so v0.14.0
+  shipped without an `.apk`.** Observed on the `v0.14.0` tag run
+  (`49000569885`), 2026-12-13: in the `alpine` job's "Build .apk" step,
+  `abuild-keygen -a -n` now writes the key under
+  `/home/builder/.config/abuild/`, and the next line,
+  `cp /home/builder/.abuild/*.rsa.pub /etc/apk/keys/`, fails with "cannot stat".
+  Everything else published: the GitHub Release, crates.io, AUR, Homebrew and
+  Scoop. hjkl, tmxr, hrdr and gatr carry the same line, and hjkl recorded the
+  same failure on its v0.47.0 run. The fix is to copy from the new path, or from
+  whichever of the two exists. The job runs only from a tag after the GitHub
+  Release publishes, so only the next tag verifies a fix, and a v0.14.0 `.apk`
+  would need a new patch release.
 
 ## Transparent background follow-up — 2026-10-14
 
