@@ -35,11 +35,12 @@ and hrdr will all use, rather than ship a gpur-only copy.
   and the full suite were not run on its final tree (the coder reported
   `309 passed` for `--bin gpur` before its last test edit and `21 passed` for
   `--test smoke`). `src/glyphs.rs` is the generic part capr replaces. What
-  carries over: `glyph_mode` config key, `GPUR_GLYPH_MODE`, `--glyph-mode` (CLI
-  > env > config, bad values are fatal); ASCII forcing `GraphStyle::Ascii`;
-  > `celsius`/`degree` dropping `°` at the source; `ASCII_EXTRA` (`■`, `␣`); the
-  > `--once` line mapping; the all-ASCII frame tests; and the test harnesses
-  > pinning `LANG=C.UTF-8` so `°C` assertions survive a `LANG=C` runner.
+  carries over: `glyph_mode` config key, `GPUR_GLYPH_MODE`, `--glyph-mode` (the
+  flag wins over the env var, which wins over the config; bad values are fatal);
+  ASCII forcing `GraphStyle::Ascii`; `celsius`/`degree` dropping `°` at the
+  source; `ASCII_EXTRA` (`■`, `␣`); the `--once` line mapping; the all-ASCII
+  frame tests; and the test harnesses pinning `LANG=C.UTF-8` so `°C` assertions
+  survive a `LANG=C` runner.
 - **To finish once capr 0.1.0 is published:** rebase the branch, replace
   `src/glyphs.rs` with capr (`sanitize` glyphs-only at the end of `ui::draw`,
   `sanitize_symbol` for `--once`, `GlyphMode: FromStr` for the settings), write
