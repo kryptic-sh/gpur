@@ -88,8 +88,8 @@ whose inputs changed, judged from the PR's changed files. Not started.
   `scoop-bucket` dry runs** (2026-12-14): they read the `.sha256` files of the
   release of the current version, which does not exist until the tag, so the
   step that finds no release skips them with a notice. The first run of those
-  channels against a new version is the real one. Between cuts they do run:
-  main run 49181550362 dry-ran all three against the current release, with
+  channels against a new version is the real one. Between cuts they do run: main
+  run 49181550362 dry-ran all three against the current release, with
   `aur-bin`'s Arch container and `brew style` (through `brew-tap`'s Linuxbrew
   fallback) green.
 - **`rust-setup` is used on the Linux-only jobs only** (`fmt`, `publish-crates`,
