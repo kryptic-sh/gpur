@@ -84,16 +84,14 @@ whose inputs changed, judged from the PR's changed files. Not started.
 
 ## CI
 
-- **The AUR, Homebrew and Scoop jobs are still hand-written in `ci.yml`**
-  (`aur-bin`, `brew-tap`, `scoop-bucket`). The rest of the CI is on the shared
-  actions of kryptic-sh/actions (pinned `v0.5.0`), which has no tagged action
-  for these three yet (its phase 03: `aur-bin`, `brew-tap`, `scoop-bucket`).
-  They keep their own steps, gated on `publish-crates` and `alpine` and run in
-  `environment: release`; swap them for the shared actions once those are
-  tagged, keeping the `pkg/aur`, `pkg/homebrew` and `pkg/scoop` templates. Their
-  `curl -sL` of the `.sha256` files has no `-f`, so a 404 page's first word
-  becomes the checksum, which the non-empty test accepts; the shared actions
-  replace that step.
+- **The bump commit's `rehearse-release` run skips the `aur-bin`, `brew-tap` and
+  `scoop-bucket` dry runs** (2026-12-14): they read the `.sha256` files of the
+  release of the current version, which does not exist until the tag, so the
+  step that finds no release skips them with a notice. The first run of those
+  channels against a new version is the real one. Verified in tmxr, not yet in
+  gpur: tmxr's main run 49179356546 dry-ran all three against v0.18.1 green from
+  `rehearse-release`'s `ubuntu-latest` runner, `aur-bin` in its own Arch
+  container and `brew style` through the Linuxbrew fallback.
 - **`rust-setup` is used on the Linux-only jobs only** (`fmt`, `publish-crates`,
   `rehearse-release`). The matrix jobs that include macOS or Windows (`clippy`,
   `test`, `smoke`, `build`) keep `setup-rust-toolchain`, `rustup update` and
