@@ -88,10 +88,10 @@ whose inputs changed, judged from the PR's changed files. Not started.
   `scoop-bucket` dry runs** (2026-12-14): they read the `.sha256` files of the
   release of the current version, which does not exist until the tag, so the
   step that finds no release skips them with a notice. The first run of those
-  channels against a new version is the real one. Verified in tmxr, not yet in
-  gpur: tmxr's main run 49179356546 dry-ran all three against v0.18.1 green from
-  `rehearse-release`'s `ubuntu-latest` runner, `aur-bin` in its own Arch
-  container and `brew style` through the Linuxbrew fallback.
+  channels against a new version is the real one. Between cuts they do run:
+  main run 49181550362 dry-ran all three against the current release, with
+  `aur-bin`'s Arch container and `brew style` (through `brew-tap`'s Linuxbrew
+  fallback) green.
 - **`rust-setup` is used on the Linux-only jobs only** (`fmt`, `publish-crates`,
   `rehearse-release`). The matrix jobs that include macOS or Windows (`clippy`,
   `test`, `smoke`, `build`) keep `setup-rust-toolchain`, `rustup update` and
