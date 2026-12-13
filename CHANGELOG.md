@@ -8,6 +8,13 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Changed
+
+- **Release notes are the changelog's section for the tag.** The GitHub release
+  body was GitHub's generated list of merged commits; it is now the `## [X.Y.Z]`
+  section of this file, and a tag with no such section (or an empty one) fails
+  before anything is published.
+
 ## [0.14.1] - 2026-12-13
 
 ### Fixed

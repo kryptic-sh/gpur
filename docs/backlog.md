@@ -84,32 +84,44 @@ whose inputs changed, judged from the PR's changed files. Not started.
 
 ## CI
 
-- **Add a cargo-audit job to CI.** (2026-11-28.) The owner wants every
-  kryptic-sh repo we own to run both cargo-deny and cargo-audit in CI. This one
-  runs cargo-deny (`.github/workflows/ci.yml`) but has no cargo-audit job. lyr's
-  `.github/workflows/ci.yml` is the model: an `audit` job on `ubuntu-latest`
-  that installs `cargo-audit` with `taiki-e/install-action@v2` and runs plain
-  `cargo audit`, which fails only on vulnerabilities (unmaintained and yanked
-  crates are warnings).
-- **Other kryptic-sh repos still carry the broken Alpine key line.** gatr, grft,
-  hjkl, hodl, hrdr, hudr, inbx, sqeel and tmxr have
-  `cp /home/builder/.abuild/*.rsa.pub /etc/apk/keys/` in their `alpine` job on
-  origin/HEAD (checked 2026-12-13), so their next tag will fail to publish an
-  `.apk` just as gpur's v0.14.0 did. gpur's fix
-  (`ci(release): find abuild's key and pin REPODEST`, following pikr `5aa7356`
-  and `5411f78`) is the model; its v0.14.1 tag run (`49018290110`) uploaded
-  `gpur-0.14.1-r0.apk`.
-- **A manual `workflow_dispatch` run also runs the publish jobs.**
-  `publish-github-release` runs on `workflow_dispatch` as well as on tag pushes,
-  and the AUR, Homebrew, Scoop, crates.io and Alpine jobs follow it. On a branch
-  this is harmless only because `softprops/action-gh-release` refuses with
-  "GitHub Releases requires a tag" (seen on run `49016484776`, 2026-12-13),
-  which then skips the rest. Dispatching from a tag would republish. The
-  packaging steps also use `GITHUB_REF_NAME` in the archive name, so a dispatch
-  from a branch with a `/` in its name fails in "Package". Low compute mode's
-  dispatch-on-a-temp-branch gate needs a slash-free branch name. Gating the
-  publish jobs on tag pushes alone needs the owner's call, since the dispatch
-  path may be intentional.
+- **The AUR, Homebrew and Scoop jobs are still hand-written in `ci.yml`**
+  (`aur-bin`, `brew-tap`, `scoop-bucket`). The rest of the CI is on the shared
+  actions of kryptic-sh/actions (pinned `v0.5.0`), which has no tagged action
+  for these three yet (its phase 03: `aur-bin`, `brew-tap`, `scoop-bucket`).
+  They keep their own steps, gated on `publish-crates` and `alpine` and run in
+  `environment: release`; swap them for the shared actions once those are
+  tagged, keeping the `pkg/aur`, `pkg/homebrew` and `pkg/scoop` templates. Their
+  `curl -sL` of the `.sha256` files has no `-f`, so a 404 page's first word
+  becomes the checksum, which the non-empty test accepts; the shared actions
+  replace that step.
+- **`rust-setup` is used on the Linux-only jobs only** (`fmt`, `publish-crates`,
+  `rehearse-release`). The matrix jobs that include macOS or Windows (`clippy`,
+  `test`, `smoke`, `build`) keep `setup-rust-toolchain`, `rustup update` and
+  `rust-cache`, because the shared actions are Linux-only. Move them once
+  kryptic-sh/actions supports macOS and Windows.
+- **The `release` environment holds no secrets yet.** It exists with a `v*` tag
+  deployment policy; `publish-crates`, `aur-bin`, `brew-tap` and `scoop-bucket`
+  run in it, so until it has them they fall back to the repo and org secrets.
+  The owner moves `CARGO_REGISTRY_TOKEN`, `AUR_SSH_KEY`, `BREW_SSH_KEY` and
+  `SCOOP_SSH_KEY` into it with
+  `gh secret set <NAME> --env release -R kryptic-sh/gpur`.
+- **A full re-run of a release fails at `github-release` on purpose.** The job
+  does not set `overwrite`, so once it has succeeded, a re-run of the whole
+  workflow or a `workflow_dispatch` from the tag fails there, before the crates,
+  the Alpine package or the package channels run, rather than replacing
+  published binaries and `.sha256` files with rebuilt ones (which would break
+  the AUR, Homebrew and Scoop checksums). A failed first run leaves no release,
+  so recover with "Re-run failed jobs". A `workflow_dispatch` from a branch
+  builds but publishes nothing. Unverified against a real re-run.
+- **`tag-release-status` runs only on a `push` of a tag**, so a release re-run
+  by `workflow_dispatch` from a tag gets no verdict job. Same gap as tmxr's.
+- **Other kryptic-sh repos may still carry the broken Alpine key line.** gatr,
+  grft, hrdr, hudr and the rest not yet moved to the shared `alpine-apk` action
+  have `cp /home/builder/.abuild/*.rsa.pub /etc/apk/keys/` in their `alpine` job
+  (checked 2026-12-13, before tmxr, hjkl, hodl, inbx and sqeel moved to
+  `alpine-apk`; not re-checked since), so their next tag fails to publish an
+  `.apk` just as gpur's v0.14.0 did. Migrating to `alpine-apk` is the fix, as
+  gpur's own now is.
 
 ## Transparent background follow-up — 2026-10-14
 
@@ -268,8 +280,10 @@ Phase 02 of `docs/plan/` shipped as `src/backend/windows/pcie.rs`. What it left:
 - **A manually dispatched CI run on a branch named with a slash fails every
   release `Build` job** in its Package step: the archive name is built from
   `GITHUB_REF_NAME`, so `wip/windows-telemetry` became a path and `tar` failed.
-  The test, clippy, fmt and smoke jobs are unaffected, and tag runs have no
-  slash. Seen on run 46299230008.
+  The completions step on the x86_64 gnu leg uses it the same way. A dispatch
+  from a branch publishes nothing, so only the build check is lost. The test,
+  clippy, fmt and smoke jobs are unaffected, and tag runs have no slash. Seen on
+  run 46299230008.
 
 ## Windows validation follow-up — 2026-10-08
 

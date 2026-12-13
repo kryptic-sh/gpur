@@ -1,5 +1,12 @@
 name: CI
 
+# fmt, clippy, tests and a smoke run on Linux, macOS and Windows, plus
+# dependency hygiene. Pushes to main also build the release binaries and
+# rehearse the release; a `v*` tag publishes it: the GitHub Release with its
+# notes and every archive and package, then crates.io and the Alpine package,
+# then the AUR, Homebrew and Scoop. The checks and the release steps that have
+# one are the shared actions of kryptic-sh/actions, pinned to an exact tag.
+#
 # Release jobs live in this file (not an `on: release` workflow) because
 # releases created with GITHUB_TOKEN do not fire downstream triggers.
 
@@ -14,10 +21,18 @@ env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: "-D warnings"
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  # The Alpine package's metadata, for the alpine job and its rehearsal.
+  APK_DESCRIPTION: "btop-style GPU monitor TUI — NVIDIA, AMD, Intel, Apple Silicon"
+  APK_URL: https://github.com/kryptic-sh/gpur
+  APK_LICENSE: MIT
 
+# Only a pull request's superseded run is cancelled. Every push (each merge
+# to main among them) is its own group, so it runs to the end, the release
+# rehearsal included: a shared group cancels a queued run even without
+# cancel-in-progress.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   fmt:
@@ -25,12 +40,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - uses: kryptic-sh/actions/rust-setup@v0.5.0
         with:
-          toolchain: stable
           components: rustfmt
-          cache: false
-      - run: rustup update --no-self-update stable
+          cache: "false"
       - run: cargo fmt --all --check
 
   clippy:
@@ -56,20 +69,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-machete
-      - run: cargo machete
+      - uses: kryptic-sh/actions/machete@v0.5.0
 
   deny:
     name: cargo-deny
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-deny
-      - run: cargo deny --all-features check
+      - uses: kryptic-sh/actions/cargo-deny@v0.5.0
+
+  audit:
+    name: cargo-audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Fails only on real vulnerabilities; unmaintained and yanked crates are
+      # warnings (cargo-deny is the stricter check).
+      - uses: kryptic-sh/actions/cargo-audit@v0.5.0
 
   test:
     name: test ${{ matrix.os }}
@@ -141,13 +157,49 @@ jobs:
             exit 1
           fi
 
-  # Runs on every main push (dry-run) and every v* tag / dispatch. Skips
-  # PRs. Artifact upload happens always; publishing to the GitHub Release
-  # is a separate tag-gated job. This catches packaging breakage before a
-  # tag is cut.
+  # A bad tag must fail before anything is public, and the github-release
+  # job makes the release public. On a v* ref this checks the tag against
+  # the package version and that the changelog has the tag's section;
+  # elsewhere it succeeds without doing anything, so `build` still runs on
+  # main.
+  preflight:
+    name: Check the tag
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check the tag matches Cargo.toml
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::tag $TAG does not match Cargo.toml version v$version"
+            exit 1
+          fi
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: kryptic-sh/actions/github-release@v0.5.0
+        with:
+          dry-run: "true"
+
+  # Builds the release binaries and packages on every push to main, so a
+  # packaging bug surfaces before a tag is cut; a pull request skips it. Each
+  # leg only uploads workflow artifacts: github-release attaches them all to
+  # the release in one step once every leg has passed, so a failing leg never
+  # leaves a public release with assets missing. Every check job and the
+  # preflight gate it, because a red check must stop the release going
+  # public.
   build:
     name: Build ${{ matrix.target }}
-    needs: [test]
+    needs: [preflight, fmt, clippy, machete, deny, audit, test, smoke]
     if: github.event_name != 'pull_request'
     runs-on: ${{ matrix.os }}
     strategy:
@@ -219,15 +271,6 @@ jobs:
             rpm: "false"
     steps:
       - uses: actions/checkout@v7
-      - name: Verify tag matches Cargo.toml version
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: bash
-        run: |
-          CARGO_VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          if [ "v$CARGO_VERSION" != "$GITHUB_REF_NAME" ]; then
-            echo "tag $GITHUB_REF_NAME != Cargo.toml version $CARGO_VERSION"
-            exit 1
-          fi
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: stable
@@ -286,6 +329,18 @@ jobs:
           Compress-Archive -Path dist/* -DestinationPath $archive
           $hash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLower()
           "$hash  $archive" | Out-File -Encoding ascii "$archive.sha256"
+      - name: Package completions + man page
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        run: |
+          BIN=target/${{ matrix.target }}/release/gpur
+          mkdir -p pkgext/completions
+          for shell in bash zsh fish powershell elvish nushell; do
+            "$BIN" --completions "$shell" > "pkgext/completions/gpur.$shell"
+          done
+          "$BIN" --man > pkgext/gpur.1
+          # Matches the `gpur-*.tar.gz` upload glob on this leg, so it ships
+          # as a release asset beside the binary archive.
+          tar -C pkgext -czf "gpur-${GITHUB_REF_NAME}-completions-man.tar.gz" .
       - name: Install cargo-deb
         if: matrix.deb == 'true'
         uses: taiki-e/install-action@v2
@@ -323,93 +378,98 @@ jobs:
             gpur-*.rpm
             gpur-*.rpm.sha256
 
-  publish-github-release:
-    name: Publish GitHub Release
-    needs: [build, fmt, clippy, deny, machete]
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+  # Creates the GitHub release in one step, once every build leg has passed:
+  # the notes are the changelog's section for the tag, and every archive,
+  # package and checksum from the build legs is attached at once, so the
+  # release goes public whole or not at all: a failed run leaves no release
+  # behind. It never overwrites assets, so once it has succeeded a full
+  # re-run or dispatch fails here, on purpose, before anything else publishes
+  # and before published binaries and checksums can be replaced by rebuilt
+  # ones. To recover a release, use "Re-run failed jobs": this job, already
+  # green, is not run again. The crates, the Alpine package and the package
+  # channels come after it, as they need the release to exist. These jobs run
+  # on a v* ref only; a workflow_dispatch from a branch publishes nothing.
+  github-release:
+    name: GitHub release
+    needs: [build]
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           pattern: gpur-*
           merge-multiple: true
           path: dist
-      - name: Generate completions + man page
-        run: |
-          # Archive entries are prefixed ./ (tar -C dist .)
-          tar -xzf dist/gpur-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu.tar.gz ./gpur
-          mkdir -p pkgext/completions
-          for shell in bash zsh fish powershell elvish nushell; do
-            ./gpur --completions "$shell" > "pkgext/completions/gpur.$shell"
-          done
-          ./gpur --man > pkgext/gpur.1
-          tar -C pkgext -czf dist/gpur-${GITHUB_REF_NAME}-completions-man.tar.gz .
-      - uses: softprops/action-gh-release@v3
+      - uses: kryptic-sh/actions/github-release@v0.5.0
         with:
           files: dist/*
-          fail_on_unmatched_files: true
-          generate_release_notes: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   publish-crates:
     name: Publish to crates.io
-    needs: [publish-github-release]
+    needs:
+      [fmt, clippy, machete, deny, audit, test, smoke, build, github-release]
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    timeout-minutes: 120
+    environment: release
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
-          toolchain: stable
-          cache: false
-      - name: Publish (idempotent)
+          persist-credentials: false
+      # crates-publish needs cargo 1.90 or later, which the stable that
+      # rust-setup installs is. No cache: the verify build is a one-off.
+      - uses: kryptic-sh/actions/rust-setup@v0.5.0
+        with:
+          # Empty, so the toolchain action does not add its own warnings
+          # setting; the workflow-level `RUSTFLAGS` still applies, so
+          # warnings still fail the publish build, as in the check jobs.
+          build-warnings: ""
+          cache: "false"
+      - uses: kryptic-sh/actions/crates-publish@v0.5.0
+        with:
+          token: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+      # The action returns once the sparse index lists the version; this
+      # reads the registry API itself, so a skipped or partial publish fails
+      # the run.
+      - name: Confirm the version is on crates.io
         env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        shell: bash
         run: |
-          set -euo pipefail
-          VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          # NB: crates.io 403s UA-less requests — the probe must send a
-          # User-Agent or it never detects an already-published version.
-          if curl -fsS -A "gpur-release-ci" -o /dev/null "https://crates.io/api/v1/crates/gpur/$VERSION"; then
-            echo "gpur $VERSION already on crates.io — skipping"
-            exit 0
-          fi
-          # Publish with hjkl-style 429 retries: parse crates.io's
-          # "try again after" timestamp (11-min fallback), 3 attempts;
-          # non-rate-limit failures fail fast.
-          attempt=0
-          while [ $attempt -lt 3 ]; do
-            if cargo publish --locked 2>&1 | tee /tmp/publish.log; then
+          version="${TAG#v}"
+          url="https://crates.io/api/v1/crates/gpur/$version"
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            if curl -fsS -A 'kryptic-sh-gpur-ci (https://github.com/kryptic-sh/gpur)' "$url" | jq -e --arg v "$version" '.version.num == $v and (.version.yanked | not)'; then
+              echo "gpur $version is on crates.io"
               exit 0
             fi
-            if grep -qiE "429|Too Many Requests" /tmp/publish.log; then
-              wait_until=$(grep -oE 'try again after [^.]+' /tmp/publish.log | sed 's/try again after //' || true)
-              if [ -n "$wait_until" ]; then
-                wait_secs=$(( $(date -d "$wait_until" +%s) - $(date +%s) + 30 ))
-                [ "$wait_secs" -lt 30 ] && wait_secs=30
-                echo "::warning::rate limited, sleeping ${wait_secs}s until $wait_until"
-              else
-                wait_secs=660
-                echo "::warning::rate limited, sleeping ${wait_secs}s (11 min fallback)"
-              fi
-              sleep "$wait_secs"
-              attempt=$(( attempt + 1 ))
-            else
-              echo "::error::publish failed (non-rate-limit error)"
-              exit 1
-            fi
+            echo "attempt $attempt: gpur $version not visible yet"
+            sleep 15
           done
-          echo "::error::publish failed after 3 rate-limit retries"
+          echo "::error::gpur $version did not appear on crates.io"
           exit 1
 
+  # The AUR, Homebrew and Scoop jobs read the release's .sha256 files and
+  # push over SSH, so they run last, once the crates are on crates.io and the
+  # Alpine package is up (skipped for a prerelease, which has none). Their
+  # steps are not yet a shared action (kryptic-sh/actions, plan 03); see
+  # docs/backlog.md.
   aur-bin:
     name: Publish AUR (gpur-bin)
-    needs: [publish-github-release]
+    needs: [publish-crates, alpine]
+    if: >-
+      !cancelled() && startsWith(github.ref, 'refs/tags/v') &&
+      needs.publish-crates.result == 'success' && contains(fromJSON('["success",
+      "skipped"]'), needs.alpine.result)
+    environment: release
     runs-on: ubuntu-latest
     container: archlinux:latest
     steps:
@@ -468,7 +528,12 @@ jobs:
 
   brew-tap:
     name: Publish Homebrew formula
-    needs: [publish-github-release]
+    needs: [publish-crates, alpine]
+    if: >-
+      !cancelled() && startsWith(github.ref, 'refs/tags/v') &&
+      needs.publish-crates.result == 'success' && contains(fromJSON('["success",
+      "skipped"]'), needs.alpine.result)
+    environment: release
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -519,7 +584,12 @@ jobs:
 
   scoop-bucket:
     name: Publish Scoop manifest
-    needs: [publish-github-release]
+    needs: [publish-crates, alpine]
+    if: >-
+      !cancelled() && startsWith(github.ref, 'refs/tags/v') &&
+      needs.publish-crates.result == 'success' && contains(fromJSON('["success",
+      "skipped"]'), needs.alpine.result)
+    environment: release
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -566,72 +636,133 @@ jobs:
           git commit -m "gpur ${{ steps.tag.outputs.version }}"
           git push origin HEAD:main
 
+  # The Alpine package, built by the shared alpine-apk action from the
+  # release's musl tarball and uploaded to the same release. A package
+  # version cannot hold a hyphen, so prerelease tags skip it.
   alpine:
-    name: Publish Alpine .apk
-    needs: [publish-github-release]
+    name: Build .apk for Alpine (x86_64)
+    needs: [github-release]
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
     runs-on: ubuntu-latest
-    container: alpine:latest
+    timeout-minutes: 30
     permissions:
       contents: write
     steps:
-      - name: Install deps
-        run: apk add --no-cache alpine-sdk bash curl coreutils
-      - uses: actions/checkout@v7
-      - name: Resolve version
-        id: tag
-        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-      - name: Render APKBUILD
-        run: |
-          VERSION=${{ steps.tag.outputs.version }}
-          BASE="https://github.com/kryptic-sh/gpur/releases/download/v${VERSION}"
-          curl -sLO "$BASE/gpur-v${VERSION}-x86_64-unknown-linux-musl.tar.gz"
-          SHA512=$(sha512sum "gpur-v${VERSION}-x86_64-unknown-linux-musl.tar.gz" | awk '{print $1}')
-          mkdir -p out
-          sed -e "s/{VERSION}/${VERSION}/g" \
-              -e "s/{SHA512_X86_64}/${SHA512}/g" \
-              pkg/alpine/APKBUILD.in > out/APKBUILD
-      - name: Build .apk
-        run: |
-          adduser -D builder
-          addgroup builder abuild
-          mkdir -p /var/cache/distfiles
-          chmod a+w /var/cache/distfiles
-          cp "gpur-v${{ steps.tag.outputs.version }}-x86_64-unknown-linux-musl.tar.gz" /var/cache/distfiles/
-          chown -R builder out
-          su builder -c 'abuild-keygen -a -n'
-          # Key dir is ~/.config/abuild unless a legacy ~/.abuild exists, so
-          # look it up; install the pubkey BEFORE building or index signing
-          # fails.
-          PUBKEY=$(find /home/builder -name '*.rsa.pub' -print -quit)
-          if [ -z "$PUBKEY" ]; then
-            echo "::error::abuild-keygen wrote no public key"
-            find /home/builder -name '*.rsa*'
-            exit 1
-          fi
-          cp "$PUBKEY" /etc/apk/keys/
-          # -P: pin REPODEST; it defaults to ~/.local/share/abuild unless
-          # that is absent and ~/packages exists. Keeps the lookup stable.
-          REPODEST=/home/builder/packages
-          su builder -c "cd $PWD/out && abuild -F -r -P '$REPODEST'"
-          # Packages land in <REPODEST>/<pkgrepo>/<arch>/. `-print -quit` stops
-          # at the first match instead of piping into `head -1`, whose early
-          # exit can leave a still-writing `find` with SIGPIPE. `|| true` keeps
-          # a missing directory from aborting the step (set -e) before the
-          # check below.
-          APK=$(find "$REPODEST" -name 'gpur-*.apk' -print -quit 2>/dev/null || true)
-          if [ -z "$APK" ]; then
-            echo "::error::no .apk produced"
-            find "$REPODEST" -type f
-            exit 1
-          fi
-          cp "$APK" .
-          sha256sum "$(basename "$APK")" > "$(basename "$APK").sha256"
-      - name: Upload .apk to release
-        uses: softprops/action-gh-release@v3
+      - uses: kryptic-sh/actions/alpine-apk@v0.5.0
         with:
-          files: |
-            gpur-*.apk
-            gpur-*.apk.sha256
-          fail_on_unmatched_files: true
+          description: ${{ env.APK_DESCRIPTION }}
+          url: ${{ env.APK_URL }}
+          license: ${{ env.APK_LICENSE }}
+
+  # Runs on every push to main: github-release, crates-publish and alpine-apk
+  # in dry-run mode, so a changelog or packaging problem shows before a tag.
+  # crates-publish compares each published version with its upload by
+  # content: a crate changed without a version bump only warns while every
+  # crate is published, and fails once some crate is not (a release
+  # candidate). The alpine-apk dry run builds the .apk from a stand-in
+  # tarball. No token and no `release` environment; a dry run only reads
+  # crates.io.
+  rehearse-release:
+    name: Rehearse the release
+    if: github.ref == 'refs/heads/main'
+    needs: [fmt, clippy, test, deny]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Same setting as publish-crates, so the rehearsal builds with the same
+      # flags.
+      - uses: kryptic-sh/actions/rust-setup@v0.5.0
+        with:
+          build-warnings: ""
+          cache: "false"
+      - id: version
+        shell: bash
+        run: |
+          crate=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="gpur") | .version')
+          echo "tag=v$crate" >> "$GITHUB_OUTPUT"
+          echo "version=$crate" >> "$GITHUB_OUTPUT"
+      - uses: kryptic-sh/actions/github-release@v0.5.0
+        with:
+          tag: ${{ steps.version.outputs.tag }}
+          dry-run: "true"
+      - uses: kryptic-sh/actions/crates-publish@v0.5.0
+        with:
+          dry-run: "true"
+      # A stand-in for the release's musl tarball: alpine-apk only installs
+      # the files, so a shell script serves as the binary. A package version
+      # cannot hold a hyphen, so the real job skips prerelease tags and so
+      # does its rehearsal.
+      - name: Build a stand-in tarball
+        if: ${{ !contains(steps.version.outputs.version, '-') }}
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        shell: bash
+        run: |
+          mkdir stub
+          printf '#!/bin/sh\necho stub\n' > stub/gpur
+          chmod 755 stub/gpur
+          cp README.md LICENSE stub/
+          tar -czf "gpur-$TAG-x86_64-unknown-linux-musl.tar.gz" -C stub .
+      - if: ${{ !contains(steps.version.outputs.version, '-') }}
+        uses: kryptic-sh/actions/alpine-apk@v0.5.0
+        with:
+          dry-run: "true"
+          tarball: gpur-${{ steps.version.outputs.tag
+            }}-x86_64-unknown-linux-musl.tar.gz
+          tag: ${{ steps.version.outputs.tag }}
+          version: ${{ steps.version.outputs.version }}
+          description: ${{ env.APK_DESCRIPTION }}
+          url: ${{ env.APK_URL }}
+          license: ${{ env.APK_LICENSE }}
+
+  # The workflow's verdict, the one check to require on a pull request:
+  # every check job must succeed.
+  ci-result:
+    name: CI result
+    needs: [fmt, clippy, machete, deny, audit, test, smoke]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: kryptic-sh/actions/ci-verdict@v0.5.0
+        with:
+          needs: ${{ toJSON(needs) }}
+
+  # The release's own verdict: every check and release job must succeed on a
+  # tag. The only job allowed to skip is alpine, which a prerelease tag
+  # skips.
+  tag-release-status:
+    name: tag-release status
+    needs:
+      [
+        preflight,
+        fmt,
+        clippy,
+        machete,
+        deny,
+        audit,
+        test,
+        smoke,
+        build,
+        github-release,
+        publish-crates,
+        alpine,
+        aur-bin,
+        brew-tap,
+        scoop-bucket,
+      ]
+    if: always() && github.event_name == 'push' && startsWith(github.ref,
+      'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: kryptic-sh/actions/ci-verdict@v0.5.0
+        with:
+          needs: ${{ toJSON(needs) }}
+          allow-skipped: alpine
