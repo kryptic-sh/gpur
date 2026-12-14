@@ -549,16 +549,15 @@ jobs:
           url: ${{ env.APK_URL }}
           license: ${{ env.APK_LICENSE }}
 
-  # Runs on every push to main: github-release, crates-publish and alpine-apk
-  # in dry-run mode, so a changelog or packaging problem shows before a tag.
-  # crates-publish compares each published version with its upload by
-  # content: a crate changed without a version bump only warns while every
-  # crate is published, and fails once some crate is not (a release
-  # candidate). The alpine-apk dry run builds the .apk from a stand-in
-  # tarball. The aur-bin, brew-tap and scoop-bucket dry runs render and check
-  # each channel's file against the current version's release, once it
-  # exists. No token and no `release` environment; a dry run only reads
-  # crates.io and that release.
+  # Rehearses the release on every push to main. The changelog must hold the
+  # section for the current version. crates-publish packages gpur: while
+  # this version is not on crates.io yet, as on the bump commit, it runs
+  # `cargo publish --dry-run` on it; once it is, it compares the published
+  # version with its upload by content, and a change without a version bump
+  # warns. The alpine-apk dry run builds the .apk from a stand-in tarball.
+  # The aur-bin, brew-tap and scoop-bucket dry runs render and check each
+  # channel's file against the current version's release, once it exists. No
+  # token and no `release` environment; a dry run reads no secret.
   rehearse-release:
     name: Rehearse the release
     if: github.ref == 'refs/heads/main'
