@@ -23,7 +23,7 @@ the hjkl stack.
 ```sh
 cargo install gpur              # crates.io
 yay -S gpur-bin                 # Arch (AUR)
-brew install kryptic-sh/tap/gpur  # macOS
+brew install kryptic-sh/tap/gpur  # macOS (Apple Silicon)
 scoop install kryptic/gpur      # Windows
 ```
 

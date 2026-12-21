@@ -19,6 +19,13 @@ and this project adheres to
   section of this file, and a tag with no such section (or an empty one) fails
   before anything is published.
 
+### Removed
+
+- **Intel macOS (`x86_64-apple-darwin`) release archives and Homebrew support.**
+  From the next release the GitHub release ships no `x86_64-apple-darwin`
+  archive, and the Homebrew formula installs on Apple Silicon only. On an Intel
+  Mac, `cargo install gpur` is the remaining route; no CI job builds for it.
+
 ## [0.14.1] - 2026-12-13
 
 ### Fixed
