@@ -150,9 +150,9 @@ is data and is never changed.
 
 A `TERM` or locale variable whose value is not UTF-8 counts as unset, like an
 empty one; a `GPUR_GLYPH_MODE` that is not UTF-8 is an error. Not covered, and
-non-ASCII in every mode: the `--help` banner and the clap `about` text, the
-`stdout is not a terminal — …` error on stderr, and backend errors that `--once`
-re-raises.
+non-ASCII in every mode: the `--help` banner and the `—` in the `--once` help
+text, the `stdout is not a terminal — …` error on stderr, and backend errors
+that `--once` re-raises.
 
 ### Persisted UI state
 

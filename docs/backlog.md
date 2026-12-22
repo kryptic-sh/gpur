@@ -37,8 +37,8 @@ open items.
   so it draws Unicode; tmxr maps the cells for an ASCII client itself through
   capr's table. Expected, not a bug.
 - **Not covered:** these stay non-ASCII in ASCII mode: the clap `--help` banner
-  (`█` art) and the `about` text's `—`, the `stdout is not a terminal — …` error
-  on stderr, and backend errors that `snapshot` re-raises.
+  (`█` art) and the `—` in the `--once` help, the `stdout is not a terminal — …`
+  error on stderr, and backend errors that `snapshot` re-raises.
 - **PTY flake seen once (2026-12-12):**
   `block_graphs_draw_eighth_blocks_and_swap_colours_below_the_midline` failed in
   one full `cargo test` run with six other jobs loading the machine, then passed
@@ -70,7 +70,7 @@ whose inputs changed, judged from the PR's changed files. Not started.
 
 ## Dependencies
 
-- **Major versions waiting** (seen by `cargo update --verbose` on 2026-12-12):
+- **Major versions waiting** (seen by `cargo update --verbose` on 2026-12-23):
   the hjkl-\* crates 0.40 → 0.47, `nvml-wrapper` 0.12 → 0.13, `sysinfo` 0.39 →
   0.40, `windows` 0.62 → 0.101, and the dev-dependency `vt1k` 0.1 → 0.2. Each is
   its own change with its own CI run; none was attempted.
