@@ -494,7 +494,7 @@ fn completions_flag_covers_all_shells() {
     }
 }
 
-/// `--man` is hidden, so nothing in normal use would notice it rotting — but
+/// Nothing in normal use would notice `--man` rotting — but
 /// the packaging CI ships its output as a release asset, which means an empty
 /// or truncated render reaches every distro's `man gpur`. The option markers
 /// are the assertion with teeth: `.TH` alone would still pass if clap_mangen
@@ -507,6 +507,8 @@ fn man_page_documents_the_current_cli_flags() {
     assert!(out.status.success(), "--man failed");
     let s = String::from_utf8_lossy(&out.stdout);
 
+    // A roff request first: nothing else may reach stdout ahead of the page.
+    assert!(s.starts_with('.'), "not a roff page:\n{s}");
     assert!(s.contains(".TH gpur 1"), "no troff man header:\n{s}");
     assert!(s.contains(".SH OPTIONS"), "no OPTIONS section:\n{s}");
     // Distinctive flags: a man page that no longer tracks `Cli` drops these

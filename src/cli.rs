@@ -72,11 +72,11 @@ pub struct Cli {
     pub replay: Option<PathBuf>,
 
     /// Print shell completions to stdout and exit
-    #[arg(long, value_enum, value_name = "SHELL", hide = true)]
+    #[arg(long, value_enum, value_name = "SHELL", exclusive = true)]
     pub completions: Option<CompletionShell>,
 
     /// Print the man page (troff) to stdout and exit
-    #[arg(long, hide = true)]
+    #[arg(long, exclusive = true)]
     pub man: bool,
 }
 
@@ -130,5 +130,23 @@ mod tests {
         assert!(Cli::try_parse_from(["gpur", "--mock", "0"]).is_err());
         assert!(Cli::try_parse_from(["gpur", "--mock", "17"]).is_err());
         assert!(Cli::try_parse_from(["gpur", "--mock", "-1"]).is_err());
+    }
+
+    /// `--completions` and `--man` print and exit, so anything beside them
+    /// would be silently ignored.
+    #[test]
+    fn completions_and_man_take_no_other_argument() {
+        for args in [
+            &["gpur", "--completions", "bash", "--man"][..],
+            &["gpur", "--man", "--mock"],
+            &["gpur", "--completions", "bash", "--once"],
+        ] {
+            let err = Cli::try_parse_from(args).unwrap_err();
+            assert_eq!(
+                err.kind(),
+                clap::error::ErrorKind::ArgumentConflict,
+                "{args:?}"
+            );
+        }
     }
 }

@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 fn main() -> Result<()> {
     let cli = Cli::parse();
 
-    // Packaging helpers (hidden): emit completions / man page and exit.
+    // Packaging helpers: emit completions / man page and exit.
     if let Some(shell) = cli.completions {
         use clap::CommandFactory;
         shell.generate(&mut Cli::command());

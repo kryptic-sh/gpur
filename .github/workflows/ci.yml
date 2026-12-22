@@ -56,7 +56,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: checks
-        uses: kryptic-sh/actions/rust-checks@65098181195a7b93a1ff7e4c8ce8c8332a4591e5 # v0.8.1
+        uses: kryptic-sh/actions/rust-checks@501f4ba05ab261fc2d767cca3dc1a9d11c2c7a79 # v0.9.0
         with:
           all-features: "true"
           extra-clippy-args: --all-features
@@ -69,12 +69,16 @@ jobs:
           audit: "true"
       # The binary is the one `rust-checks` built.
       - &smoke
-        name: Smoke (--version, --help)
+        name: Smoke (--version, --help, completions, man page)
         if: ${{ !cancelled() && steps.checks.outputs.setup-ok == 'true' }}
         shell: bash
         run: |
           cargo run --locked -- --version
           cargo run --locked -- --help
+          for s in bash zsh fish powershell elvish nushell; do
+            cargo run --locked -q -- --completions "$s" > /dev/null
+          done
+          cargo run --locked -q -- --man > /dev/null
       # Probe the REAL backends (no --mock): partial hardware validation for
       # free. Runners mostly have no usable GPU, which must take the graceful
       # "no supported GPU backend" exit — a panic or any other failure is a
@@ -113,7 +117,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: checks
-        uses: kryptic-sh/actions/rust-checks@65098181195a7b93a1ff7e4c8ce8c8332a4591e5 # v0.8.1
+        uses: kryptic-sh/actions/rust-checks@501f4ba05ab261fc2d767cca3dc1a9d11c2c7a79 # v0.9.0
         with:
           all-features: "true"
           extra-clippy-args: --all-features
@@ -143,7 +147,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: checks
-        uses: kryptic-sh/actions/rust-checks@65098181195a7b93a1ff7e4c8ce8c8332a4591e5 # v0.8.1
+        uses: kryptic-sh/actions/rust-checks@501f4ba05ab261fc2d767cca3dc1a9d11c2c7a79 # v0.9.0
         with:
           all-features: "true"
           extra-clippy-args: --all-features
@@ -182,7 +186,7 @@ jobs:
             exit 1
           fi
       - if: startsWith(github.ref, 'refs/tags/v')
-        uses: kryptic-sh/actions/github-release@65098181195a7b93a1ff7e4c8ce8c8332a4591e5 # v0.8.1
+        uses: kryptic-sh/actions/github-release@501f4ba05ab261fc2d767cca3dc1a9d11c2c7a79 # v0.9.0
         with:
           dry-run: "true"
 
@@ -332,6 +336,16 @@ jobs:
           # Matches the `gpur-*.tar.gz` upload glob on this leg, so it ships
           # as a release asset beside the binary archive.
           tar -C pkgext -czf "gpur-${GITHUB_REF_NAME//\//-}-completions-man.tar.gz" .
+      # Built for the host, as the aarch64 legs' binary cannot run here. The
+      # .deb and .rpm assets in Cargo.toml read these paths.
+      - name: Generate completions + man page for packaging
+        if: matrix.deb == 'true' || matrix.rpm == 'true'
+        run: |
+          mkdir -p pkgext/completions
+          for shell in bash zsh fish; do
+            cargo run --locked -q -- --completions "$shell" > "pkgext/completions/gpur.$shell"
+          done
+          cargo run --locked -q -- --man > pkgext/gpur.1
       - name: Install cargo-deb
         if: matrix.deb == 'true'
         uses: taiki-e/install-action@v2
@@ -344,6 +358,11 @@ jobs:
           DEB_FILE=$(ls target/${{ matrix.target }}/debian/gpur_*.deb | head -1)
           cp "$DEB_FILE" .
           sha256sum "$(basename "$DEB_FILE")" > "$(basename "$DEB_FILE").sha256"
+          # The man page, which cargo-deb gzips, and the completion files.
+          dpkg-deb --contents "$DEB_FILE" > deb-contents.txt
+          for path in man/man1/gpur.1.gz bash-completion/completions/gpur zsh/vendor-completions/_gpur fish/vendor_completions.d/gpur.fish; do
+            grep "usr/share/$path\$" deb-contents.txt
+          done
       - name: Install cargo-generate-rpm
         if: matrix.rpm == 'true'
         uses: taiki-e/install-action@v2
@@ -356,6 +375,10 @@ jobs:
           RPM_FILE=$(ls target/${{ matrix.target }}/generate-rpm/gpur-*.rpm | head -1)
           cp "$RPM_FILE" .
           sha256sum "$(basename "$RPM_FILE")" > "$(basename "$RPM_FILE").sha256"
+          rpm -qlp "$RPM_FILE" > rpm-contents.txt
+          for path in man/man1/gpur.1 bash-completion/completions/gpur zsh/site-functions/_gpur fish/vendor_completions.d/gpur.fish; do
+            grep "/usr/share/$path\$" rpm-contents.txt
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: gpur-${{ matrix.target }}
@@ -397,7 +420,7 @@ jobs:
           pattern: gpur-*
           merge-multiple: true
           path: dist
-      - uses: kryptic-sh/actions/github-release@65098181195a7b93a1ff7e4c8ce8c8332a4591e5 # v0.8.1
+      - uses: kryptic-sh/actions/github-release@501f4ba05ab261fc2d767cca3dc1a9d11c2c7a79 # v0.9.0
         with:
           files: dist/*
 
@@ -416,14 +439,14 @@ jobs:
           persist-credentials: false
       # crates-publish needs cargo 1.90 or later, which the stable that
       # rust-setup installs is. No cache: the verify build is a one-off.
-      - uses: kryptic-sh/actions/rust-setup@65098181195a7b93a1ff7e4c8ce8c8332a4591e5 # v0.8.1
+      - uses: kryptic-sh/actions/rust-setup@501f4ba05ab261fc2d767cca3dc1a9d11c2c7a79 # v0.9.0
         with:
           # Empty, so the toolchain action does not add its own warnings
           # setting; the workflow-level `RUSTFLAGS` still applies, so
           # warnings still fail the publish build, as in the check jobs.
           build-warnings: ""
           cache: "false"
-      - uses: kryptic-sh/actions/crates-publish@65098181195a7b93a1ff7e4c8ce8c8332a4591e5 # v0.8.1
+      - uses: kryptic-sh/actions/crates-publish@501f4ba05ab261fc2d767cca3dc1a9d11c2c7a79 # v0.9.0
         with:
           token: ${{ secrets.CARGO_REGISTRY_TOKEN }}
       # The action returns once the sparse index lists the version; this
@@ -472,7 +495,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: kryptic-sh/actions/aur-bin@65098181195a7b93a1ff7e4c8ce8c8332a4591e5 # v0.8.1
+      - uses: kryptic-sh/actions/aur-bin@501f4ba05ab261fc2d767cca3dc1a9d11c2c7a79 # v0.9.0
         with:
           ssh-key: ${{ secrets.AUR_SSH_KEY }}
           files: pkg/aur/.gitignore
@@ -495,7 +518,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: kryptic-sh/actions/brew-tap@65098181195a7b93a1ff7e4c8ce8c8332a4591e5 # v0.8.1
+      - uses: kryptic-sh/actions/brew-tap@501f4ba05ab261fc2d767cca3dc1a9d11c2c7a79 # v0.9.0
         with:
           ssh-key: ${{ secrets.BREW_SSH_KEY }}
 
@@ -517,7 +540,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: kryptic-sh/actions/scoop-bucket@65098181195a7b93a1ff7e4c8ce8c8332a4591e5 # v0.8.1
+      - uses: kryptic-sh/actions/scoop-bucket@501f4ba05ab261fc2d767cca3dc1a9d11c2c7a79 # v0.9.0
         with:
           ssh-key: ${{ secrets.SCOOP_SSH_KEY }}
 
@@ -538,7 +561,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: kryptic-sh/actions/alpine-apk@65098181195a7b93a1ff7e4c8ce8c8332a4591e5 # v0.8.1
+      - uses: kryptic-sh/actions/alpine-apk@501f4ba05ab261fc2d767cca3dc1a9d11c2c7a79 # v0.9.0
 
   # Rehearses the release on every push to main and every manual run on main:
   # a dry run, nothing is published. The changelog must hold the
@@ -564,7 +587,7 @@ jobs:
           persist-credentials: false
       # Same setting as publish-crates, so the rehearsal builds with the same
       # flags.
-      - uses: kryptic-sh/actions/rust-setup@65098181195a7b93a1ff7e4c8ce8c8332a4591e5 # v0.8.1
+      - uses: kryptic-sh/actions/rust-setup@501f4ba05ab261fc2d767cca3dc1a9d11c2c7a79 # v0.9.0
         with:
           build-warnings: ""
           cache: "false"
@@ -574,11 +597,11 @@ jobs:
           crate=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="gpur") | .version')
           echo "tag=v$crate" >> "$GITHUB_OUTPUT"
           echo "version=$crate" >> "$GITHUB_OUTPUT"
-      - uses: kryptic-sh/actions/github-release@65098181195a7b93a1ff7e4c8ce8c8332a4591e5 # v0.8.1
+      - uses: kryptic-sh/actions/github-release@501f4ba05ab261fc2d767cca3dc1a9d11c2c7a79 # v0.9.0
         with:
           tag: ${{ steps.version.outputs.tag }}
           dry-run: "true"
-      - uses: kryptic-sh/actions/crates-publish@65098181195a7b93a1ff7e4c8ce8c8332a4591e5 # v0.8.1
+      - uses: kryptic-sh/actions/crates-publish@501f4ba05ab261fc2d767cca3dc1a9d11c2c7a79 # v0.9.0
         with:
           dry-run: "true"
       # A stand-in for the release's musl tarball: alpine-apk only installs
@@ -597,7 +620,7 @@ jobs:
           cp README.md LICENSE stub/
           tar -czf "gpur-$TAG-x86_64-unknown-linux-musl.tar.gz" -C stub .
       - if: ${{ !contains(steps.version.outputs.version, '-') }}
-        uses: kryptic-sh/actions/alpine-apk@65098181195a7b93a1ff7e4c8ce8c8332a4591e5 # v0.8.1
+        uses: kryptic-sh/actions/alpine-apk@501f4ba05ab261fc2d767cca3dc1a9d11c2c7a79 # v0.9.0
         with:
           dry-run: "true"
           tarball: gpur-${{ steps.version.outputs.tag
@@ -633,18 +656,18 @@ jobs:
               ;;
           esac
       - if: steps.released.outputs.exists == 'true'
-        uses: kryptic-sh/actions/aur-bin@65098181195a7b93a1ff7e4c8ce8c8332a4591e5 # v0.8.1
+        uses: kryptic-sh/actions/aur-bin@501f4ba05ab261fc2d767cca3dc1a9d11c2c7a79 # v0.9.0
         with:
           dry-run: "true"
           tag: ${{ steps.version.outputs.tag }}
           files: pkg/aur/.gitignore
       - if: steps.released.outputs.exists == 'true'
-        uses: kryptic-sh/actions/brew-tap@65098181195a7b93a1ff7e4c8ce8c8332a4591e5 # v0.8.1
+        uses: kryptic-sh/actions/brew-tap@501f4ba05ab261fc2d767cca3dc1a9d11c2c7a79 # v0.9.0
         with:
           dry-run: "true"
           tag: ${{ steps.version.outputs.tag }}
       - if: steps.released.outputs.exists == 'true'
-        uses: kryptic-sh/actions/scoop-bucket@65098181195a7b93a1ff7e4c8ce8c8332a4591e5 # v0.8.1
+        uses: kryptic-sh/actions/scoop-bucket@501f4ba05ab261fc2d767cca3dc1a9d11c2c7a79 # v0.9.0
         with:
           dry-run: "true"
           tag: ${{ steps.version.outputs.tag }}
@@ -662,7 +685,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: kryptic-sh/actions/ci-verdict@65098181195a7b93a1ff7e4c8ce8c8332a4591e5 # v0.8.1
+      - uses: kryptic-sh/actions/ci-verdict@501f4ba05ab261fc2d767cca3dc1a9d11c2c7a79 # v0.9.0
         with:
           needs: ${{ toJSON(needs) }}
           allow-skipped: >-
@@ -694,7 +717,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: kryptic-sh/actions/ci-verdict@65098181195a7b93a1ff7e4c8ce8c8332a4591e5 # v0.8.1
+      - uses: kryptic-sh/actions/ci-verdict@501f4ba05ab261fc2d767cca3dc1a9d11c2c7a79 # v0.9.0
         with:
           needs: ${{ toJSON(needs) }}
           allow-skipped: alpine aur-bin brew-tap scoop-bucket

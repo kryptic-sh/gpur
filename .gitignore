@@ -1,2 +1,4 @@
 /target
+# Completions and man page generated for the .deb and .rpm packages.
+/pkgext
 !Cargo.lock

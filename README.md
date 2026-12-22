@@ -46,6 +46,8 @@ gpur --tick-ms 250      # poll interval in ms, 50-10000 (overrides the config)
 gpur -c my.toml         # --config: alternate config.toml
 gpur -t my-theme.toml   # --theme: theme file (overrides the config)
 gpur --no-splash        # skip the startup splash
+gpur --completions zsh  # completions: bash|zsh|fish|powershell|elvish|nushell
+gpur --man              # print the man page (troff)
 ```
 
 `--replay` and `--mock` are mutually exclusive. The TUI needs a terminal: with
