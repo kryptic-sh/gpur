@@ -1,6 +1,6 @@
 [package]
 name = "gpur"
-version = "0.14.1"
+version = "0.15.0"
 edition = "2024"
 description = "Btop-style GPU monitor TUI for NVIDIA, AMD, Intel and Apple Silicon"
 authors = ["mxaddict <mxaddict@kryptic.sh>"]

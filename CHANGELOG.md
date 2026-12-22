@@ -8,6 +8,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-23
+
 ### Added
 
 - **The `.deb`, `.rpm`, AUR, Homebrew and Alpine packages install gpur's bash,
@@ -29,29 +31,29 @@ and this project adheres to
   and `gpur --man` NAME line, and that text followed by " (binary release)" on
   the AUR. The `.deb`'s extended description is now "Runs in the terminal on
   Linux, macOS and Windows."
-- **The homepage is <https://www.kryptic.sh/projects/gpur/>** for crates.io, the
-  AUR, Homebrew, Scoop, Alpine and the `.deb` and `.rpm` packages, in place of
-  the GitHub repository.
+- **The homepage is <https://www.kryptic.sh/projects/gpur/>** for the AUR,
+  Homebrew, Scoop, Alpine and the `.deb` and `.rpm` packages, in place of the
+  GitHub repository. crates.io, which listed no homepage, now links it too.
 - **The AUR package's maintainer changed** from
   `kryptic.sh <hello at kryptic dot sh>` to `mxaddict <mxaddict@kryptic.sh>`,
   and the AUR repository's `LICENSE` is now the 0BSD license that Arch puts AUR
   package sources under, in place of a copy of gpur's MIT license; gpur itself
   is still MIT.
 - **A prerelease tag no longer publishes to the AUR, the Homebrew tap or the
-  Scoop bucket.** makepkg rejects a hyphenated version, and the stable tap and
-  bucket should not hold a prerelease. The GitHub Release and crates.io are
-  unchanged.
+  Scoop bucket, and builds no Alpine `.apk`.** makepkg and abuild reject a
+  hyphenated version, and the stable tap and bucket should not hold a
+  prerelease. The GitHub Release and crates.io are unchanged.
 - **Release notes are the changelog's section for the tag.** The GitHub release
-  body was GitHub's generated list of merged commits; it is now the `## [X.Y.Z]`
-  section of this file, and a tag with no such section (or an empty one) fails
-  before anything is published.
+  body was GitHub's generated notes, for most releases only a "Full Changelog"
+  compare link; it is now the `## [X.Y.Z]` section of this file, and a tag with
+  no such section (or an empty one) fails before anything is published.
 
 ### Removed
 
 - **Intel macOS (`x86_64-apple-darwin`) release archives and Homebrew support.**
-  From the next release the GitHub release ships no `x86_64-apple-darwin`
-  archive, and the Homebrew formula installs on Apple Silicon only. On an Intel
-  Mac, `cargo install gpur` is the remaining route; no CI job builds for it.
+  From this release the GitHub release ships no `x86_64-apple-darwin` archive,
+  and the Homebrew formula installs on Apple Silicon only. On an Intel Mac,
+  `cargo install gpur` is the remaining route; no CI job builds for it.
 
 ## [0.14.1] - 2026-12-13
 
@@ -1196,7 +1198,8 @@ whose "Settled by review" section records what was checked and still holds.
 - CI (`ci.yml`) with lint/test/smoke across Linux/macOS/Windows and tag-driven
   release workflow (`release.yml`).
 
-[Unreleased]: https://github.com/kryptic-sh/gpur/compare/v0.14.1...HEAD
+[Unreleased]: https://github.com/kryptic-sh/gpur/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/kryptic-sh/gpur/compare/v0.14.1...v0.15.0
 [0.14.1]: https://github.com/kryptic-sh/gpur/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/kryptic-sh/gpur/compare/v0.13.9...v0.14.0
 [0.13.9]: https://github.com/kryptic-sh/gpur/compare/v0.13.8...v0.13.9
