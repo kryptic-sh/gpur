@@ -1,7 +1,7 @@
 # gpur
 
-btop-style GPU monitor for the terminal. An `nvtop` replacement that runs
-everywhere: NVIDIA, AMD, Intel, and Apple GPUs on Linux, macOS, and Windows.
+Btop-style GPU monitor TUI for NVIDIA, AMD, Intel and Apple Silicon. An `nvtop`
+replacement that runs everywhere: Linux, macOS and Windows.
 
 Mirrored braille waveforms, gradient meters, an nvtop-style process table with
 per-process GPU attribution, mouse support, foldable GPU cards, and theming via

@@ -1,11 +1,13 @@
 use clap::Parser;
 use std::path::PathBuf;
 
+// The `--help` summary is the package `description` in `Cargo.toml` (`about`
+// with no value).
 #[derive(Parser, Debug)]
 #[command(
     name = "gpur",
     version,
-    about = "btop-style GPU monitor — NVIDIA, AMD, Intel, Apple Silicon",
+    about,
     // Same banner the splash animates, not a second copy of the file.
     before_help = crate::splash::ART
 )]

@@ -2,16 +2,24 @@
 name = "gpur"
 version = "0.14.1"
 edition = "2024"
-description = "btop-style GPU monitor TUI — NVIDIA, AMD, Intel, Apple Silicon; Linux, macOS, Windows"
+description = "Btop-style GPU monitor TUI for NVIDIA, AMD, Intel and Apple Silicon"
+authors = ["mxaddict <mxaddict@kryptic.sh>"]
 license = "MIT"
 repository = "https://github.com/kryptic-sh/gpur"
+homepage = "https://www.kryptic.sh/projects/gpur/"
 keywords = ["gpu", "monitor", "tui", "nvtop", "btop"]
 categories = ["command-line-utilities"]
 
+# Package channel values Cargo has no field for, read by the kryptic-sh/actions
+# packaging actions (alpine-apk, aur-bin, brew-tap, scoop-bucket).
+[package.metadata.kryptic]
+completions = true # `gpur --completions bash|zsh|fish`
+man = true # `gpur --man`
+
+# The maintainer and copyright are cargo-deb's defaults, from `authors`, and
+# the summary line is `description`: this is only what follows it.
 [package.metadata.deb]
-maintainer = "mxaddict <mxaddict@kryptic.sh>"
-copyright = "2026, mxaddict <mxaddict@kryptic.sh>"
-extended-description = "btop-style GPU monitor for the terminal. NVIDIA, AMD, Intel, and Apple GPUs on Linux, macOS, and Windows."
+extended-description = "Runs in the terminal on Linux, macOS and Windows."
 section = "utils"
 priority = "optional"
 assets = [
