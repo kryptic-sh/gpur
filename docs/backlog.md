@@ -92,11 +92,10 @@ whose inputs changed, judged from the PR's changed files. Not started.
   run 49181550362 dry-ran all three against the current release, with
   `aur-bin`'s Arch container and `brew style` (through `brew-tap`'s Linuxbrew
   fallback) green.
-- **`rust-setup` is used on the Linux-only jobs only** (`fmt`, `publish-crates`,
-  `rehearse-release`). The matrix jobs that include macOS or Windows (`clippy`,
-  `test`, `smoke`, `build`) keep `setup-rust-toolchain`, `rustup update` and
-  `rust-cache`, because the shared actions are Linux-only. Move them once
-  kryptic-sh/actions supports macOS and Windows.
+- **The release `build` job keeps its own `setup-rust-toolchain`,
+  `rustup update` and `rust-cache` steps.** It was left alone when the check
+  jobs moved to the shared `rust-checks` action. `rust-setup` runs on macOS and
+  Windows too and takes `targets` and `cache-key`, so `build` can move to it.
 - **The `release` environment holds no secrets yet.** It exists with a `v*` tag
   deployment policy; `publish-crates`, `aur-bin`, `brew-tap` and `scoop-bucket`
   run in it, so until it has them they fall back to the repo and org secrets.
@@ -275,13 +274,6 @@ Phase 02 of `docs/plan/` shipped as `src/backend/windows/pcie.rs`. What it left:
   paths from `GUID_DEVINTERFACE_DISPLAY_ADAPTER` and accepts those from
   `GUID_DISPLAY_DEVICE_ARRIVAL`, which lists the same devices plus Basic Render;
   seen on the development machine, and the reason `pcie.rs` uses the latter.
-- **A manually dispatched CI run on a branch named with a slash fails every
-  release `Build` job** in its Package step: the archive name is built from
-  `GITHUB_REF_NAME`, so `wip/windows-telemetry` became a path and `tar` failed.
-  The completions step on the x86_64 gnu leg uses it the same way. A dispatch
-  from a branch publishes nothing, so only the build check is lost. The test,
-  clippy, fmt and smoke jobs are unaffected, and tag runs have no slash. Seen on
-  run 46299230008.
 
 ## Windows validation follow-up — 2026-10-08
 

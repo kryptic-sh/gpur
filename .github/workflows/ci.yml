@@ -1,12 +1,12 @@
 name: CI
 
-# fmt, clippy, tests and a smoke run on Linux, macOS and Windows, plus
-# dependency hygiene. Every non-PR run (a push to main, a tag, a manual run)
-# also builds the release binaries; pushes to main and manual runs on main
-# rehearse the release too. A `v*` tag publishes it: the GitHub Release with its
-# notes and every archive and package, then crates.io and the Alpine package,
-# then the AUR, Homebrew and Scoop. The checks and the release steps that have
-# one are the shared actions of kryptic-sh/actions, pinned by commit.
+# clippy, tests and a smoke run on Linux, macOS and Windows, with formatting and
+# dependency hygiene in the Linux job. Every non-PR run (a push to main, a tag,
+# a manual run) also builds the release binaries; pushes to main and manual runs
+# on main rehearse the release too. A `v*` tag publishes it: the GitHub Release
+# with its notes and every archive and package, then crates.io and the Alpine
+# package, then the AUR, Homebrew and Scoop. The checks and the release steps
+# that have one are the shared actions of kryptic-sh/actions, pinned by commit.
 #
 # Release jobs live in this file (not an `on: release` workflow) because
 # releases created with GITHUB_TOKEN do not fire downstream triggers.
@@ -41,113 +41,48 @@ concurrency:
     github.ref_type == 'branch') }}
 
 jobs:
-  fmt:
-    name: rustfmt
+  # The checks are one job per OS, because macOS runners are scarce and a job
+  # per check queues for one each time. `rust-checks` runs clippy, the build and
+  # the tests; the steps after it run even when one of those failed. gpur has no
+  # library target, so it has no doc tests to run. Rustfmt, cargo-machete,
+  # cargo-deny and cargo-audit give the same verdict on every OS, so only this
+  # job runs them. cargo-audit fails only on real vulnerabilities; unmaintained
+  # and yanked crates are warnings (cargo-deny is the stricter check). The
+  # timeout on each OS's job is there for a hung test.
+  linux:
+    name: Linux (fmt, clippy, tests, smoke, machete, deny, audit)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - uses: kryptic-sh/actions/rust-setup@65098181195a7b93a1ff7e4c8ce8c8332a4591e5 # v0.8.1
+      - id: checks
+        uses: kryptic-sh/actions/rust-checks@65098181195a7b93a1ff7e4c8ce8c8332a4591e5 # v0.8.1
         with:
-          components: rustfmt
-          cache: "false"
-      - run: cargo fmt --all --check
-
-  clippy:
-    name: clippy ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-2022, windows-2025]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          toolchain: stable
-          components: clippy
-          cache: false
-      - run: rustup update --no-self-update stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo clippy --all-targets --all-features --locked -- -D warnings
-
-  machete:
-    name: cargo-machete (unused deps)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: kryptic-sh/actions/machete@65098181195a7b93a1ff7e4c8ce8c8332a4591e5 # v0.8.1
-
-  deny:
-    name: cargo-deny
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: kryptic-sh/actions/cargo-deny@65098181195a7b93a1ff7e4c8ce8c8332a4591e5 # v0.8.1
-
-  audit:
-    name: cargo-audit
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      # Fails only on real vulnerabilities; unmaintained and yanked crates are
-      # warnings (cargo-deny is the stricter check).
-      - uses: kryptic-sh/actions/cargo-audit@65098181195a7b93a1ff7e4c8ce8c8332a4591e5 # v0.8.1
-
-  test:
-    name: test ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-2022, windows-2025]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          toolchain: stable
-          cache: false
-      - run: rustup update --no-self-update stable
-      - uses: Swatinem/rust-cache@v2
-      - uses: taiki-e/install-action@nextest
-      - name: Require Windows terminal integration coverage
-        if: runner.os == 'Windows'
-        shell: pwsh
+          all-features: "true"
+          extra-clippy-args: --all-features
+          nextest-args: --no-fail-fast
+          doc-tests: "false"
+          cache-on-failure: "false"
+          fmt: "true"
+          machete: "true"
+          deny: "true"
+          audit: "true"
+      # The binary is the one `rust-checks` built.
+      - &smoke
+        name: Smoke (--version, --help)
+        if: ${{ !cancelled() && steps.checks.outputs.setup-ok == 'true' }}
+        shell: bash
         run: |
-          $listing = cargo nextest list --all-features --locked --test tui --message-format json
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $suites = ($listing | ConvertFrom-Json).'rust-suites'.PSObject.Properties.Value
-          $names = @($suites | ForEach-Object { $_.testcases.PSObject.Properties.Name })
-          foreach ($name in @('renders_dashboard_and_process_table', 'help_overlay_opens_and_closes', 'fold_toggles_card', 'sort_reverse_reorders_rows', 'resize_changes_layout_and_restores_it', 'quit_restores_terminal_modes', 'ui_state_is_saved_into_the_sandboxed_cache', 'mouse::click_selects_the_process_row_under_the_cursor', 'terminal::cursor_queries_are_fragmented_repeated_and_position_aware')) {
-            if ($name -notin $names) { throw "Missing Windows TUI test: $name" }
-          }
-          $names
-      - run: cargo nextest run --all-features --locked --no-fail-fast
-        timeout-minutes: 15
-
-  smoke:
-    name: build + smoke ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-2022, windows-2025]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          toolchain: stable
-          cache: false
-      - run: rustup update --no-self-update stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo build --locked
-      - run: cargo run --locked -- --version
-      - run: cargo run --locked -- --help
+          cargo run --locked -- --version
+          cargo run --locked -- --help
       # Probe the REAL backends (no --mock): partial hardware validation for
       # free. Runners mostly have no usable GPU, which must take the graceful
       # "no supported GPU backend" exit — a panic or any other failure is a
       # real bug. macOS arm64 runners expose a paravirt IOAccelerator and may
       # return actual data.
-      - name: Probe real backends (tolerant)
+      - &probe
+        name: Probe real backends (tolerant)
+        if: ${{ !cancelled() && steps.checks.outputs.setup-ok == 'true' }}
         shell: bash
         run: |
           set +e
@@ -162,6 +97,61 @@ jobs:
             echo "== unexpected failure (exit $code) =="
             exit 1
           fi
+
+  # The `linux` job's checks that depend on the OS, and one only Windows needs:
+  # that the terminal tests are in the suite. Those drive the TUI through
+  # ConPTY, which is part of Windows, so every check runs on both Windows
+  # Server images rather than on `windows-latest` alone.
+  windows:
+    name: Windows (clippy, tests, smoke) ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    steps:
+      - uses: actions/checkout@v7
+      - id: checks
+        uses: kryptic-sh/actions/rust-checks@65098181195a7b93a1ff7e4c8ce8c8332a4591e5 # v0.8.1
+        with:
+          all-features: "true"
+          extra-clippy-args: --all-features
+          nextest-args: --no-fail-fast
+          doc-tests: "false"
+          cache-on-failure: "false"
+      - name: Require Windows terminal integration coverage
+        if: ${{ !cancelled() && steps.checks.outputs.setup-ok == 'true' }}
+        shell: pwsh
+        run: |
+          $listing = cargo nextest list --all-features --locked --test tui --message-format json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $suites = ($listing | ConvertFrom-Json).'rust-suites'.PSObject.Properties.Value
+          $names = @($suites | ForEach-Object { $_.testcases.PSObject.Properties.Name })
+          foreach ($name in @('renders_dashboard_and_process_table', 'help_overlay_opens_and_closes', 'fold_toggles_card', 'sort_reverse_reorders_rows', 'resize_changes_layout_and_restores_it', 'quit_restores_terminal_modes', 'ui_state_is_saved_into_the_sandboxed_cache', 'mouse::click_selects_the_process_row_under_the_cursor', 'terminal::cursor_queries_are_fragmented_repeated_and_position_aware')) {
+            if ($name -notin $names) { throw "Missing Windows TUI test: $name" }
+          }
+          $names
+      - *smoke
+      - *probe
+
+  # The `linux` job's checks that depend on the OS.
+  macos:
+    name: macOS (clippy, tests, smoke)
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - id: checks
+        uses: kryptic-sh/actions/rust-checks@65098181195a7b93a1ff7e4c8ce8c8332a4591e5 # v0.8.1
+        with:
+          all-features: "true"
+          extra-clippy-args: --all-features
+          nextest-args: --no-fail-fast
+          doc-tests: "false"
+          cache-on-failure: "false"
+      - *smoke
+      - *probe
 
   # A bad tag must fail before anything is public, and the github-release
   # job makes the release public. On a v* ref this checks the tag against
@@ -206,7 +196,7 @@ jobs:
   # must stop the release going public.
   build:
     name: Build ${{ matrix.target }} (dry run; publishes on v* tags)
-    needs: [preflight, fmt, clippy, machete, deny, audit, test, smoke]
+    needs: [preflight, linux, windows, macos]
     if: github.event_name != 'pull_request'
     runs-on: ${{ matrix.os }}
     permissions:
@@ -413,8 +403,7 @@ jobs:
 
   publish-crates:
     name: Publish to crates.io
-    needs:
-      [fmt, clippy, machete, deny, audit, test, smoke, build, github-release]
+    needs: [linux, windows, macos, build, github-release]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -564,7 +553,7 @@ jobs:
   rehearse-release:
     name: Rehearse the release (dry run; publishes on v* tags)
     if: github.ref == 'refs/heads/main'
-    needs: [fmt, clippy, test, deny]
+    needs: [linux, windows, macos]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -668,19 +657,7 @@ jobs:
   # tag-release-status covers them.
   ci-result:
     name: CI result
-    needs:
-      [
-        preflight,
-        fmt,
-        clippy,
-        machete,
-        deny,
-        audit,
-        test,
-        smoke,
-        build,
-        rehearse-release,
-      ]
+    needs: [preflight, linux, windows, macos, build, rehearse-release]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -701,13 +678,9 @@ jobs:
     needs:
       [
         preflight,
-        fmt,
-        clippy,
-        machete,
-        deny,
-        audit,
-        test,
-        smoke,
+        linux,
+        windows,
+        macos,
         build,
         github-release,
         publish-crates,
