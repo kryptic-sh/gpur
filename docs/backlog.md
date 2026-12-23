@@ -84,6 +84,14 @@ whose inputs changed, judged from the PR's changed files. Not started.
 
 ## CI
 
+- **The `.deb` declares the wrong glibc** (read from the published 0.14.1
+  packages, 2026-12-23). `[package.metadata.deb]` sets no `depends`, so
+  cargo-deb takes the list from the build host: the amd64 package asks for
+  `libc6 (>= 2.34)`, which apt refuses on Debian 10 and 11 and Ubuntu 20.04, and
+  the arm64 one declares nothing. The binaries need 2.28. Set
+  `depends = "libc6 (>= 2.28)"` in `Cargo.toml`, as tmxr 0.21.0 does, with a
+  `Fixed` changelog entry, and read `Depends` in both packages from the CI
+  artifacts.
 - **The bump commit's `rehearse-release` run skips the `aur-bin`, `brew-tap` and
   `scoop-bucket` dry runs** (2026-12-14): they read the `.sha256` files of the
   release of the current version, which does not exist until the tag, so the
@@ -112,13 +120,6 @@ whose inputs changed, judged from the PR's changed files. Not started.
   builds but publishes nothing. Unverified against a real re-run.
 - **`tag-release-status` runs only on a `push` of a tag**, so a release re-run
   by `workflow_dispatch` from a tag gets no verdict job. Same gap as tmxr's.
-- **Other kryptic-sh repos may still carry the broken Alpine key line.** gatr,
-  grft, hrdr, hudr and the rest not yet moved to the shared `alpine-apk` action
-  have `cp /home/builder/.abuild/*.rsa.pub /etc/apk/keys/` in their `alpine` job
-  (checked 2026-12-13, before tmxr, hjkl, hodl, inbx and sqeel moved to
-  `alpine-apk`; not re-checked since), so their next tag fails to publish an
-  `.apk` just as gpur's v0.14.0 did. Migrating to `alpine-apk` is the fix, as
-  gpur's own now is.
 
 ## Transparent background follow-up — 2026-10-14
 
