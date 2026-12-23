@@ -22,6 +22,36 @@ the last holdout, because a waveform has no glyph for absent — in 0.11.1.
 
 ---
 
+## Write a refactor plan: file sizes, seams and names (asked by the owner, 2026-12-23)
+
+`AGENTS.md` now carries the org-wide rules on file size, seams, splitting and
+naming. Write the plan that brings this repo in line with them, as
+`docs/plan/NN-file-splits.md`, listed in `docs/plan/00-index.md`. No split
+starts before the plan is reviewed.
+
+Past the limits (over 1,500 production or 3,000 test lines), measured at
+`90925a9` with inline `#[cfg(test)]` modules counted as tests:
+
+| File         | Production | Tests |
+| ------------ | ---------- | ----- |
+| `src/app.rs` | 1,514      | 1,475 |
+
+Between 1,000 and 1,500 production lines, to check for a second responsibility:
+`src/ui.rs` (1,327).
+
+The plan needs:
+
+- **Seams.** Read each file whole and list its responsibilities; name each new
+  module for what it owns. The line counts say where to look, not where to cut.
+- **Long functions** that need cutting at their steps, whatever their file's
+  size (not measured yet).
+- **Names** that break the naming rules, listed from a read of the config keys,
+  environment variables, CLI flags, constants, tests and modules (not checked
+  yet). Existing names that break the rules are renamed too, each in a commit of
+  its own.
+- **Order:** one slice per file, set against the other open plans and branches
+  that touch the same files.
+
 ## ASCII glyph mode follow-ups
 
 The glyph mode is implemented on top of the shared crate capr; these are the
@@ -293,6 +323,17 @@ Phase 02 of `docs/plan/` shipped as `src/backend/windows/pcie.rs`. What it left:
   vendor-wide driver compatibility or utilization accuracy under a controlled
   GPU workload. Hosted CI exercises deterministic PDH tests without requiring
   GPU hardware. Miri covers buffer decoding, not the native PDH FFI calls.
+
+## Stale statements — 2026-12-23
+
+- "Remaining test gaps" says Windows has no live test suite. It is out of date:
+  `src/backend/windows/native.rs` has live tests.
+- The module doc of `src/backend/windows.rs` says power and the remaining
+  temperatures are not read yet. `src/backend/windows/adlx.rs` reads them on AMD
+  cards.
+- The module doc of `src/backend/amd.rs` says "Windows: ADLX (not yet
+  implemented)", and its `probe` has a TODO for the bindings, though
+  `src/backend/windows/adlx.rs` ships them.
 
 ## 1. Windows vendor exclusion is per vendor, not per adapter
 
