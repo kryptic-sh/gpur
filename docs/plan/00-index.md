@@ -7,12 +7,16 @@ data for temperature, fan, clocks and voltage, the PCI device properties for the
 PCIe link, and AMD's ADLX library on AMD cards. NVIDIA on Windows already goes
 through NVML and is out of scope.
 
+Phase 05 is not part of that work: it brings the code in line with the rules in
+[AGENTS.md](../../AGENTS.md).
+
 | Phase                                                   | Status  |
 | ------------------------------------------------------- | ------- |
 | 01 Windows kernel telemetry                             | done    |
 | 02 Windows PCIe link                                    | done    |
 | 03 Windows AMD sensors                                  | done    |
 | [04 Windows Intel sensors](04-windows-intel-sensors.md) | planned |
+| [05 Refactor](05-refactor.md)                           | planned |
 
 Phases 01 and 02 are vendor-neutral and help every non-NVIDIA card. 03 and 04
 fill what only the vendor library knows, and override an earlier phase's value

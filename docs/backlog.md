@@ -22,35 +22,25 @@ the last holdout, because a waveform has no glyph for absent — in 0.11.1.
 
 ---
 
-## Write a refactor plan: file sizes, seams and names (asked by the owner, 2026-12-23)
+## Found while reading for the refactor plan — 2026-12-23
 
-`AGENTS.md` now carries the org-wide rules on file size, seams, splitting and
-naming. Write the plan that brings this repo in line with them, as
-`docs/plan/NN-file-splits.md`, listed in `docs/plan/00-index.md`. No split
-starts before the plan is reviewed.
+Both come from reading the code; neither was run or tested. Line up a failing
+test before fixing either.
 
-Past the limits (over 1,500 production or 3,000 test lines), measured at
-`90925a9` with inline `#[cfg(test)]` modules counted as tests:
-
-| File         | Production | Tests |
-| ------------ | ---------- | ----- |
-| `src/app.rs` | 1,514      | 1,475 |
-
-Between 1,000 and 1,500 production lines, to check for a second responsibility:
-`src/ui.rs` (1,327).
-
-The plan needs:
-
-- **Seams.** Read each file whole and list its responsibilities; name each new
-  module for what it owns. The line counts say where to look, not where to cut.
-- **Long functions** that need cutting at their steps, whatever their file's
-  size (not measured yet).
-- **Names** that break the naming rules, listed from a read of the config keys,
-  environment variables, CLI flags, constants, tests and modules (not checked
-  yet). Existing names that break the rules are renamed too, each in a commit of
-  its own.
-- **Order:** one slice per file, set against the other open plans and branches
-  that touch the same files.
+- **One `--tick-ms` run forgets the rate chosen with `+`/`-`.** `main` sets
+  `AppOptions::tick_explicit` to false whenever `cli.tick_ms` is given, and
+  `App::save_state` then writes that one-off value to `state.json` with
+  `tick_ms_explicit: false`. The next run without the flag takes `config.toml`,
+  not the earlier interactive choice. The README says a one-off `--tick-ms` is
+  never made sticky; it does not say it erases the sticky rate. Low.
+- **Open question: `--once --replay` and `--json --replay` print the second
+  record.** `snapshot` takes a priming poll, which consumes `ReplayBackend`'s
+  preloaded first record, then polls again and prints that. A one-record file
+  prints its only frame. The 0.13.0 changelog entry "Replay no longer skips the
+  first recorded frame" and commit d3664f7 say headless skipped the recorded
+  first interval before that fix; the priming poll already existed, so the fix
+  moved the output from the third record to the second. Decide whether the
+  second is the intended one, or headless should print the first. Low.
 
 ## ASCII glyph mode follow-ups
 
