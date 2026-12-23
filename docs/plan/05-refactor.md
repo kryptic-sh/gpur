@@ -12,18 +12,18 @@ Sizes were measured at `56c8c74`, production and test lines apart: an inline
 Only `src/app.rs` is past a limit. No test file is near the test limit. The only
 large tracked code file that is not Rust is `.github/workflows/ci.yml`.
 
-| File                            | Prod / tests  | Verdict                                                                                     |
-| ------------------------------- | ------------- | ------------------------------------------------------------------------------------------- |
-| `src/app.rs`                    | 1,514 / 1,475 | `app/{container,kill,ui_state,record,devices,processes}.rs`; `App` stays                    |
-| `src/ui.rs`                     | 1,327 / 927   | `ui/{graph,cards,processes,popups}.rs`; the frame layout stays                              |
-| `src/backend/linux.rs`          | 976 / 1,015   | `linux/{fdinfo,sweep,pci_ids}.rs`; the sysfs readers and card scan stay                     |
-| `src/backend/nvidia.rs`         | 634 / 194     | `nvidia/nouveau.rs`: a second backend. NVML stays                                           |
-| `src/backend/mod.rs`            | 606 / 694     | becomes `backend.rs`; `backend/{snapshot,composite}.rs`; the trait and detection stay       |
-| `src/main.rs`                   | 561 / 130     | `terminal.rs`, `headless.rs`, `event_loop.rs`; `open_log` to `app/record.rs`                |
-| `src/theme.rs`                  | 227 / 92      | leave: the colour code is to be replaced by capr's (backlog, "ASCII glyph mode follow-ups") |
-| `src/backend/windows/native.rs` | 361 / 207     | leave: DXGI listing is the first step of this backend's probe and has no other user         |
-| `src/backend/windows/parse.rs`  | 232 / 328     | leave: AGENTS.md puts Windows decoding here so every OS tests it                            |
-| `.github/workflows/ci.yml`      | 723 / none    | leave: see "Left alone"                                                                     |
+| File                            | Prod / tests  | Verdict                                                                                   |
+| ------------------------------- | ------------- | ----------------------------------------------------------------------------------------- |
+| `src/app.rs`                    | 1,514 / 1,475 | `app/{container,kill,ui_state,record,devices,processes}.rs`; `App` stays                  |
+| `src/ui.rs`                     | 1,327 / 927   | `ui/{graph,cards,processes,popups}.rs`; the frame layout stays                            |
+| `src/backend/linux.rs`          | 976 / 1,015   | `linux/{fdinfo,sweep,pci_ids}.rs`; the sysfs readers and card scan stay                   |
+| `src/backend/nvidia.rs`         | 634 / 194     | `nvidia/nouveau.rs`: a second backend. NVML stays                                         |
+| `src/backend/mod.rs`            | 606 / 694     | becomes `backend.rs`; `backend/{snapshot,composite}.rs`; the trait and detection stay     |
+| `src/main.rs`                   | 561 / 130     | `terminal.rs`, `headless.rs`, `event_loop.rs`; `open_log` to `app/record.rs`              |
+| `src/theme.rs`                  | 227 / 92      | leave: the colour code is to be replaced by capr's ([backlog](../backlog/capr-colour.md)) |
+| `src/backend/windows/native.rs` | 361 / 207     | leave: DXGI listing is the first step of this backend's probe and has no other user       |
+| `src/backend/windows/parse.rs`  | 232 / 328     | leave: AGENTS.md puts Windows decoding here so every OS tests it                          |
+| `.github/workflows/ci.yml`      | 723 / none    | leave: see "Left alone"                                                                   |
 
 The rest of the production code was read in full and needs no split. That
 includes `amd.rs`, `intel.rs`, `apple.rs` and `replay.rs`. The files under
@@ -277,13 +277,13 @@ nothing of that kind.
 14. **`history_len`**: key, fields, constant, clamp, README. `Breaking`.
 15. **`pcie_*_kbs`**: fields, JSON keys, the README's "Record shape" (say which
     keys changed and in which release) and the field table in
-    [00-index.md](00-index.md). `replay.rs` checks every record, not only the
-    first, for an old key with a value, and says so once: in the TUI's status
-    line, and on stderr for `--once` and `--json`. It reads no value from it.
-    The notice has no route to the screen today: `GpuBackend` offers only
-    `driver_info`, and `App::set_status` is private. So a commit of its own
-    first adds a small trait method that `App` and `headless` read. Tests: the
-    JSON keys, and the notice. `Breaking`.
+    [windows-backend.md](../windows-backend.md). `replay.rs` checks every
+    record, not only the first, for an old key with a value, and says so once:
+    in the TUI's status line, and on stderr for `--once` and `--json`. It reads
+    no value from it. The notice has no route to the screen today: `GpuBackend`
+    offers only `driver_info`, and `App::set_status` is private. So a commit of
+    its own first adds a small trait method that `App` and `headless` read.
+    Tests: the JSON keys, and the notice. `Breaking`.
 16. **The other internal names and the test names**, one commit each. Proof for
     the tests: the same count, only those names changed. None is in the Windows
     job's required list. Only CI: the PDH and Apple fields and `mod native`.
@@ -334,10 +334,10 @@ nothing of that kind.
 - `#[cfg]` and `cfg_attr` lines left behind when an item moves.
 - AGENTS.md's "This project" list names the files with gated code. README names
   `linux.rs`, `amd.rs` and `intel.rs` for fixtures, and shows `history_len`.
-  Open entries in [the backlog](../backlog.md) name `draw_meter` in `ui.rs`,
-  `compose_with_generic` in `backend/mod.rs` and `pcie_kbs` (under "What the AMD
-  hardware tests still do not reach"). Dated review records and the changelog
-  keep the old paths.
+  [declined.md](../declined.md) names `draw_meter`, and
+  [the backlog](../backlog/README.md) names files and functions that the slices
+  move, such as `compose_with_generic` in `backend/mod.rs` and `pcie_kbs`. The
+  changelog keeps the old paths.
 - Doc comments in `cli.rs` are `--help` and the man page.
 
 The repository has no script that checks citations or lists tracked files, and
@@ -365,21 +365,23 @@ images. CI cannot prove live readings on any vendor.
 - [Plan 04](04-windows-intel-sensors.md) adds to `windows/`. It waits for
   hardware. Slices 1 to 13 go before it, as AGENTS.md asks.
 - The open branches are Dependabot's. All but one touch only `Cargo.toml` and
-  `Cargo.lock`; the other touches `ci.yml`. The major versions waiting in the
-  backlog (`windows`, `nvml-wrapper`, `sysinfo`, the hjkl crates, `vt1k`) may
-  each need source changes. Take them after slice 13: `nvml-wrapper` before
-  slice 19, and `windows` before slice 25.
-- The backlog's `.deb` glibc fix edits `Cargo.toml` and its CI scoping entry
-  edits `ci.yml`. Neither blocks a slice.
-- The capr colour follow-up rewrites part of `theme.rs`, which this plan leaves
-  alone.
+  `Cargo.lock`; the other touches `ci.yml`. The
+  [major versions waiting](../backlog/major-versions-waiting.md) (`windows`,
+  `nvml-wrapper`, `sysinfo`, the hjkl crates, `vt1k`) may each need source
+  changes. Take them after slice 13: `nvml-wrapper` before slice 19, and
+  `windows` before slice 25.
+- The [`.deb` glibc fix](../backlog/deb-declares-wrong-glibc.md) edits
+  `Cargo.toml` and [CI scoping](../backlog/scope-pr-ci-runs.md) edits `ci.yml`.
+  Neither blocks a slice.
+- [Taking capr's colour half](../backlog/capr-colour.md) rewrites part of
+  `theme.rs`, which this plan leaves alone.
 
 ## Left alone
 
 - **`ci.yml`.** Releases have to live in this workflow, as its header says.
   Splitting it into reusable workflows would change behaviour and check names,
   and could not be proven as a move.
-- **Declined micro-optimisations** in the backlog (history `VecDeque`, meter
+- **[Declined micro-optimisations](../declined.md)** (history `VecDeque`, meter
   spans). This plan does not reopen them.
 
 ## Decisions for the owner

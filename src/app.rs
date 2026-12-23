@@ -1891,8 +1891,8 @@ mod tests {
         );
     }
 
-    /// The core of finding 33: a pid whose recorded start time no longer
-    /// matches is a different process wearing the same number.
+    /// A pid whose recorded start time no longer matches is a different
+    /// process wearing the same number.
     #[test]
     #[cfg(unix)]
     fn kill_refuses_a_recycled_pid() {
@@ -2429,7 +2429,7 @@ mod tests {
         assert_eq!(procs[0]["container"], "docker:abcdef123456");
     }
 
-    /// C4: the record's rows are pinned gpu-mem descending, and a row whose
+    /// The record's rows are pinned gpu-mem descending, and a row whose
     /// GPU memory could not be read has no figure to sort by. It sits below
     /// every row that has one, ties among the unknowns break on pid, and the
     /// field serializes as `null` rather than the `0` it used to flatten to —
@@ -2455,8 +2455,8 @@ mod tests {
         );
     }
 
-    /// Finding 11: a backend with no thermal or power sensor must leave those
-    /// peaks unknown rather than reporting a run that never got above 0°C/0W.
+    /// A backend with no thermal or power sensor must leave those peaks unknown
+    /// rather than reporting a run that never got above 0°C/0W.
     #[test]
     fn session_peaks_stay_unknown_without_a_sensor() {
         let mut s = SessionStats::default();
@@ -2552,14 +2552,14 @@ mod tests {
         );
     }
 
-    /// Finding 7 in the process table: "unmeasured" must not win an ascending
+    /// In the process table "unmeasured" must not win an ascending
     /// GPU% sort by masquerading as 0.
     #[test]
     fn rows_with_unknown_gpu_util_sink_in_both_directions() {
         assert_unknown_sinks(SortBy::GpuUtil, |r, v| r.gpu_util_pct = v);
     }
 
-    /// C4: the same rule for GPU memory, which NVML leaves unreadable for
+    /// The same rule for GPU memory, which NVML leaves unreadable for
     /// every process under WDDM — so on Windows this is the common case, and
     /// an ascending GPU MEM sort would otherwise open on the rows nothing is
     /// known about rather than on the genuinely smallest allocations.
@@ -2570,7 +2570,7 @@ mod tests {
         });
     }
 
-    /// C4: and for the host columns, unreadable when the pid resolves to
+    /// The same for the host columns, unreadable when the pid resolves to
     /// nothing at all.
     #[test]
     fn rows_with_unknown_cpu_sink_in_both_directions() {
@@ -2584,8 +2584,8 @@ mod tests {
         });
     }
 
-    /// Perf finding 1: `procs` is a view — indices into `all_procs`, not
-    /// cloned rows. The indices must point at exactly the rows the filter and
+    /// `procs` is a view — indices into `all_procs`, not cloned rows. The
+    /// indices must point at exactly the rows the filter and
     /// sort select, in sorted order, even when that order differs from
     /// `all_procs`' own; a naive identity mapping (`procs[i] == i`) must fail
     /// this test, as must any index that lands on the wrong row.
@@ -2654,9 +2654,9 @@ mod tests {
         );
     }
 
-    /// Backlog 6: the history ring has to carry the same distinction the
-    /// meters do. A metric the backend could not read is `None`; a metric it
-    /// read as empty is `Some(0)`, and the graph renders the two differently.
+    /// The history ring has to carry the same distinction the meters do. A
+    /// metric the backend could not read is `None`; a metric it read as empty is
+    /// `Some(0)`, and the graph renders the two differently.
     #[test]
     fn history_separates_an_unreadable_sample_from_a_measured_zero() {
         struct HalfSensored;

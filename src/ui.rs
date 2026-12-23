@@ -1381,9 +1381,9 @@ mod tests {
             .collect()
     }
 
-    /// The whole point of C4: a figure the backend could not read must be
-    /// visibly absent, and a figure it read as empty must not be. Both rows
-    /// are rendered together so the two cannot converge on one spelling.
+    /// A figure the backend could not read must be visibly absent, and a figure
+    /// it read as empty must not be. Both rows are rendered together so the two
+    /// cannot converge on one spelling.
     #[test]
     fn proc_table_says_na_for_unreadable_columns_and_prints_a_real_zero() {
         let row = |pid, command: &str, gpu_mem, cpu, host_mem| crate::app::ProcRow {
@@ -1462,8 +1462,8 @@ mod tests {
             .collect()
     }
 
-    /// The core of finding 7: a backend that cannot read utilization must not
-    /// be rendered as one reading 0%.
+    /// A backend that cannot read utilization must not be rendered as one
+    /// reading 0%.
     #[test]
     fn unknown_utilization_renders_na_not_a_zero_meter() {
         let unknown = meter(&GpuSnapshot::default());
@@ -1557,7 +1557,7 @@ mod tests {
         assert_eq!(mem_secondary_value(&apu), " · shared 3.0G/16G");
     }
 
-    /// Finding 11: a sensorless card must omit the term, not peak at 0°C/0W.
+    /// A sensorless card must omit the term, not peak at 0°C/0W.
     #[test]
     fn session_line_omits_sensors_that_never_reported() {
         let t = theme();
@@ -1722,7 +1722,7 @@ mod tests {
         }
     }
 
-    /// Backlog 6: history that has not been collected is not a reading of 0,
+    /// History that has not been collected is not a reading of 0,
     /// and neither is a sample the backend could not read.
     #[test]
     fn windowed_pads_with_unknown_rather_than_zero() {
@@ -1778,7 +1778,7 @@ mod tests {
             .collect()
     }
 
-    /// The point of backlog 6, in its strongest form: a column the backend
+    /// Unknown against zero in its strongest form: a column the backend
     /// could not read and a column it read as 0 differ in `symbol()` — before
     /// any style is consulted — in both halves and all three glyph sets. The
     /// dim styling is then checked as reinforcement. An honest graph in one

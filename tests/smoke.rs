@@ -105,7 +105,7 @@ fn replay_round_trips_a_log_recording() {
 /// `--once` into the caller's terminal. The TUI strips control characters
 /// (ratatui's `set_stringn` filters `char::is_control`); the headless
 /// printer mirrors that guarantee — the recording is the untrusted input
-/// and `--once` is a raw-printing sink (the audit's end-to-end repro:
+/// and `--once` is a raw-printing sink (the end-to-end repro:
 /// an OSC 2 window-title sequence inside a GPU name and an OSC 0 sequence
 /// inside a command).
 #[test]
@@ -138,9 +138,9 @@ fn once_strips_control_characters_from_recorded_strings() {
 
 /// A TUI invocation with redirected stdout must fail before it touches
 /// anything: `--log` must not create its file, no record may land for a
-/// session that never ran, and the failure must be fast (the review finding
-/// — `app.poll()` ran before the `is_terminal` guard, so one spurious record
-/// was written and the bail was delayed by the first-walk wait).
+/// session that never ran, and the failure must be fast
+/// (`app.poll()` once ran before the `is_terminal` guard, so one spurious
+/// record was written and the bail was delayed by the first-walk wait).
 #[test]
 fn redirected_stdout_fails_before_creating_the_log() {
     let sb = Sandbox::new("ttycheck");
@@ -213,7 +213,7 @@ fn absent_metrics_are_null_not_zero() {
 }
 
 /// The process-level counterpart to `absent_metrics_are_null_not_zero`, and
-/// the end-to-end check on C4's breaking change.
+/// the end-to-end check on the nullable process fields.
 ///
 /// The record is written from `ProcRow` and read back into `GpuProcess` —
 /// two types serde-compatible only by field-name overlap — so widening one
@@ -337,7 +337,7 @@ fn json_snapshot_emits_valid_shape() {
         assert!(!p["command"].as_str().unwrap().is_empty());
         assert!(!p["user"].as_str().unwrap().is_empty());
         // The mock reports a figure for every row, so these stay numbers
-        // even though the field is nullable since C4 — a `null` here would
+        // even though the field is nullable — a `null` here would
         // mean the widening had swallowed a value that was actually read.
         assert!(
             p["gpu_mem_bytes"].is_number(),
@@ -527,7 +527,7 @@ fn man_page_documents_the_current_cli_flags() {
 /// layout can be checked: two cards, three process rows each, every metric
 /// filled in. The `16384MiB` total is the load-bearing part — `--once` keeps
 /// raw MiB on purpose (a deliberate divergence from the TUI's `human_bytes`,
-/// recorded in the backlog's decisions), so a well-meaning switch to `16.0GiB`
+/// recorded in `docs/design.md`), so a well-meaning switch to `16.0GiB`
 /// would silently break every script parsing this output.
 #[test]
 fn once_prints_populated_plain_rows_for_the_mock_gpus() {

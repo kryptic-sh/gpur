@@ -9,14 +9,15 @@ the hjkl stack.
 
 ![gpur running with three mock GPUs](assets/screenshot.png)
 
-> **Status: beta.** Two paths are exercised on real hardware: AMD on Linux
-> (amdgpu) and AMD on Windows (pdh). The NVIDIA, Intel, and macOS backends are
-> implemented, and their pure parsing layers have unit tests over recorded
-> fixtures (fdinfo and sysfs trees in `linux.rs`, `amd.rs`, `intel.rs`), but no
-> CI runner has a usable GPU: the CI backend probe accepts the "no supported GPU
-> backend" exit as success, so it proves the graceful no-hardware path and
-> nothing about live data. The PTY integration tests run on Linux, macOS, and
-> Windows (ConPTY). Real-GPU reports are very welcome.
+> **Status: beta.** AMD on Linux (amdgpu) and on Windows (pdh) and Intel on
+> Linux (i915) have run on real hardware. The NVIDIA and macOS backends and
+> Intel's xe driver are implemented but not confirmed there. Their pure parsing
+> layers have unit tests over recorded fixtures (fdinfo and sysfs trees in
+> `linux.rs`, `amd.rs`, `intel.rs`), but no CI runner has a usable GPU: the CI
+> backend probe accepts the "no supported GPU backend" exit as success, so it
+> proves the graceful no-hardware path and nothing about live data. The PTY
+> integration tests run on Linux, macOS, and Windows (ConPTY). Real-GPU reports
+> are very welcome.
 
 ## Install
 
@@ -196,7 +197,8 @@ meters, waveform gradients, and highlights all derive from the palette.
 
 _done_ = feature-complete against what the source exposes and exercised on real
 hardware or fully deterministic. _beta_ = implemented with fixture-tested
-parsers, but not yet confirmed against a real GPU — see Status above.
+parsers, but not, or only partly, confirmed against a real GPU — see Status
+above.
 
 Probe order: nvml → amdgpu → intel → ioaccel, then pdh. **Every vendor backend
 that finds devices is used**, not just the first: a mixed-vendor machine — an
