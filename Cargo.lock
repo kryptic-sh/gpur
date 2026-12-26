@@ -794,9 +794,9 @@ checksum = "8ce5658b86130d9eb9ba4e114c663ffa7bdf14e5306aae852039798333be3bc9"
 
 [[package]]
 name = "hjkl-theme"
-version = "0.40.0"
+version = "0.46.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "85f8e7c6f53c396978e9cb4388b0222213b61d8e7274f06da8ea940a20931e28"
+checksum = "3d1f7eb9e228efb4812e604c3924bfe554c1d7c3a71bc2feb45ca56662103492"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
