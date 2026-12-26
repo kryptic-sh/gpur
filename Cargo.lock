@@ -779,9 +779,9 @@ dependencies = [
 
 [[package]]
 name = "hjkl-kitty"
-version = "0.40.0"
+version = "0.46.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b48f956e14e268c17d66a721e95f90f0cd73133c08196b3317198161f53f84c9"
+checksum = "3e815f5be3327edb8d6350dec6bce8cf43e987f32d9fc71e80aaeecb10f90091"
 dependencies = [
  "crossterm",
 ]
