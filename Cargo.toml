@@ -62,7 +62,7 @@ hjkl-keymap-tui = "0.40"
 hjkl-kitty = "0.40"
 hjkl-splash = "0.40"
 hjkl-theme = "0.40"
-nvml-wrapper = "0.12"
+nvml-wrapper = "0.13"
 ratatui = "0.30"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0.150"
