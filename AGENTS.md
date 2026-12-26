@@ -104,6 +104,14 @@ Rust code is always idiomatic.
 
 - Write code that rustfmt and clippy leave alone, and follow the Rust API
   Guidelines. Use the newest stable edition the MSRV allows.
+- Imports have one item per line, through the alias
+  `fmtv = "fmt --all -- --config imports_layout=Vertical"` in
+  `.cargo/config.toml`: format with `cargo fmtv`, check with
+  `cargo fmtv --check`, and never run a plain `cargo fmt`, which undoes it.
+  Stable ignores the option in `rustfmt.toml`, so pass the same `--config` to a
+  bare `rustfmt`. For a separate workspace, run the alias inside it. An existing
+  repository keeps plain `cargo fmt` until a commit of its own adds the alias,
+  reformats and switches CI.
 - The shared clippy lints go in `[workspace.lints.clippy]`, with
   `lints.workspace = true` in each member (`[lints.clippy]` for a single crate),
   beside any the repository adds: `deny` for `or_fun_call` and
@@ -327,7 +335,7 @@ For repositories that have them.
 then smoke-runs the CLI and probes the real backends (no supported GPU passes):
 
 ```sh
-cargo fmt --all -- --check
+cargo fmtv --check
 cargo clippy --workspace --all-targets --locked --all-features -- -D warnings
 cargo build --workspace --locked --all-features
 cargo nextest run --workspace --locked --all-features --no-fail-fast
