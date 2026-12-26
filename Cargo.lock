@@ -2211,9 +2211,9 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vt1k"
-version = "0.1.1"
+version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0c9d68f128985c679de2be503b55984615a4a98e408c3d237dea20c52f23aafc"
+checksum = "2b6f4155ef07edadde35bb418a79a9b8cfcdc62d34c74def499db6a477112859"
 dependencies = [
  "unicode-width",
  "vte",
