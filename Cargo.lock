@@ -691,7 +691,7 @@ dependencies = [
  "core-foundation",
  "crossterm",
  "hjkl-config",
- "hjkl-keymap",
+ "hjkl-keymap 0.46.0",
  "hjkl-keymap-tui",
  "hjkl-kitty",
  "hjkl-splash",
@@ -768,13 +768,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "hjkl-keymap"
+version = "0.46.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fa8c8c9d8930bc1db14c3990bafda3f55a2d074eafe6a3316c9bbdb36841dadb"
+dependencies = [
+ "bitflags 2.13.2",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "hjkl-keymap-tui"
 version = "0.40.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "983f4efb48e3e475b76b198870fdce56b8795bf31b9a3f3469da9bfaffc4d65a"
 dependencies = [
  "crossterm",
- "hjkl-keymap",
+ "hjkl-keymap 0.40.0",
 ]
 
 [[package]]
