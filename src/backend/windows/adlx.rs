@@ -9,14 +9,33 @@
 //! placeholders, and `offset_of!` assertions pin each slot used to its index
 //! in the header.
 
-use std::ffi::{CStr, c_char, c_void};
-use std::mem::{ManuallyDrop, offset_of, transmute};
-use std::ptr::{NonNull, null_mut};
-use windows::Win32::Foundation::{FreeLibrary, HMODULE};
-use windows::Win32::System::LibraryLoader::{
-    GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
+use std::ffi::{
+    CStr,
+    c_char,
+    c_void,
 };
-use windows::core::{s, w};
+use std::mem::{
+    ManuallyDrop,
+    offset_of,
+    transmute,
+};
+use std::ptr::{
+    NonNull,
+    null_mut,
+};
+use windows::Win32::Foundation::{
+    FreeLibrary,
+    HMODULE,
+};
+use windows::Win32::System::LibraryLoader::{
+    GetProcAddress,
+    LOAD_LIBRARY_SEARCH_SYSTEM32,
+    LoadLibraryExW,
+};
+use windows::core::{
+    s,
+    w,
+};
 
 /// `ADLX_RESULT`, a C enum.
 type AdlxResult = i32;

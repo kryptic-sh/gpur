@@ -2,11 +2,21 @@ use super::ChildGuard;
 use std::fs::File;
 use std::os::windows::io::AsRawHandle;
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::{
+    Duration,
+    Instant,
+};
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::Console::{
-    CONSOLE_MODE, COORD, ENABLE_ECHO_INPUT, ENABLE_LINE_INPUT, ENABLE_MOUSE_INPUT,
-    ENABLE_PROCESSED_INPUT, GetConsoleMode, ReadConsoleOutputCharacterW, SetConsoleMode,
+    CONSOLE_MODE,
+    COORD,
+    ENABLE_ECHO_INPUT,
+    ENABLE_LINE_INPUT,
+    ENABLE_MOUSE_INPUT,
+    ENABLE_PROCESSED_INPUT,
+    GetConsoleMode,
+    ReadConsoleOutputCharacterW,
+    SetConsoleMode,
     WriteConsoleOutputCharacterW,
 };
 

@@ -1,6 +1,12 @@
-use std::path::{Path, PathBuf};
+use std::path::{
+    Path,
+    PathBuf,
+};
 use std::process::Command;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{
+    AtomicU32,
+    Ordering,
+};
 
 /// A throwaway XDG root for one test. gpur resolves its config/cache/data
 /// through hjkl-config, which honours `XDG_*_HOME` on every platform

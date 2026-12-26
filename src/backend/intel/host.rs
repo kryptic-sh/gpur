@@ -12,9 +12,15 @@
 //!   the `power/energy-gpu` perf event. The kernel makes `energy_uj` readable
 //!   by root only, so an unprivileged gpur finds the domain but reads `None`.
 
-use crate::backend::linux::{read_trim, read_u64};
+use crate::backend::linux::{
+    read_trim,
+    read_u64,
+};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{
+    Path,
+    PathBuf,
+};
 
 pub const HWMON_ROOT: &str = "/sys/class/hwmon";
 pub const POWERCAP_ROOT: &str = "/sys/class/powercap";

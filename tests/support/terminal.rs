@@ -1,10 +1,32 @@
-use super::{COLS, MOUSE_LEFT, ROWS, WHEEL_UP};
-use portable_pty::{CommandBuilder, PtySize, native_pty_system};
-use std::io::{Read, Write};
+use super::{
+    COLS,
+    MOUSE_LEFT,
+    ROWS,
+    WHEEL_UP,
+};
+use portable_pty::{
+    CommandBuilder,
+    PtySize,
+    native_pty_system,
+};
+use std::io::{
+    Read,
+    Write,
+};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
-use std::time::{Duration, Instant};
+use std::sync::atomic::{
+    AtomicU32,
+    Ordering,
+};
+use std::sync::{
+    Arc,
+    Mutex,
+    mpsc,
+};
+use std::time::{
+    Duration,
+    Instant,
+};
 
 #[cfg(windows)]
 #[path = "console.rs"]

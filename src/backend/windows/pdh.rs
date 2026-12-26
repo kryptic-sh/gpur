@@ -1,9 +1,23 @@
 //! PDH status handling and wildcard buffers, isolated from adapter aggregation.
-use anyhow::{Result, bail, ensure};
+use anyhow::{
+    Result,
+    bail,
+    ensure,
+};
 use windows::Win32::System::Performance::{
-    PDH_CSTATUS_INVALID_DATA, PDH_CSTATUS_ITEM_NOT_VALIDATED, PDH_CSTATUS_NEW_DATA,
-    PDH_CSTATUS_NO_INSTANCE, PDH_CSTATUS_VALID_DATA, PDH_FMT_COUNTERVALUE_ITEM_W, PDH_FMT_DOUBLE,
-    PDH_HCOUNTER, PDH_HQUERY, PDH_INVALID_DATA, PDH_MORE_DATA, PDH_NO_DATA, PdhCollectQueryData,
+    PDH_CSTATUS_INVALID_DATA,
+    PDH_CSTATUS_ITEM_NOT_VALIDATED,
+    PDH_CSTATUS_NEW_DATA,
+    PDH_CSTATUS_NO_INSTANCE,
+    PDH_CSTATUS_VALID_DATA,
+    PDH_FMT_COUNTERVALUE_ITEM_W,
+    PDH_FMT_DOUBLE,
+    PDH_HCOUNTER,
+    PDH_HQUERY,
+    PDH_INVALID_DATA,
+    PDH_MORE_DATA,
+    PDH_NO_DATA,
+    PdhCollectQueryData,
     PdhGetFormattedCounterArrayW,
 };
 
@@ -131,7 +145,9 @@ fn decode(storage: &[u64], count: usize) -> Result<Vec<(String, f64)>> {
 mod tests {
     use super::*;
     use windows::Win32::System::Performance::{
-        PDH_CALC_NEGATIVE_DENOMINATOR, PDH_CALC_NEGATIVE_TIMEBASE, PDH_CALC_NEGATIVE_VALUE,
+        PDH_CALC_NEGATIVE_DENOMINATOR,
+        PDH_CALC_NEGATIVE_TIMEBASE,
+        PDH_CALC_NEGATIVE_VALUE,
         PDH_INVALID_HANDLE,
     };
 

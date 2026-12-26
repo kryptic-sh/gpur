@@ -5,14 +5,40 @@
 //!
 //! Gated once, by `#[cfg(target_os = "linux")] mod linux;` in the parent.
 
-use super::{GpuProcess, ProcKind, clamp_pct, pcie_lanes};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use super::{
+    GpuProcess,
+    ProcKind,
+    clamp_pct,
+    pcie_lanes,
+};
+use std::collections::{
+    BTreeSet,
+    HashMap,
+    HashSet,
+};
 use std::fs;
-use std::os::unix::fs::{FileTypeExt, MetadataExt};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::os::unix::fs::{
+    FileTypeExt,
+    MetadataExt,
+};
+use std::path::{
+    Path,
+    PathBuf,
+};
+use std::sync::atomic::{
+    AtomicBool,
+    Ordering,
+};
+use std::sync::{
+    Arc,
+    Condvar,
+    Mutex,
+    OnceLock,
+};
+use std::time::{
+    Duration,
+    Instant,
+};
 
 pub const PCI_IDS_PATHS: &[&str] = &["/usr/share/hwdata/pci.ids", "/usr/share/misc/pci.ids"];
 /// DRM character-device major.
@@ -976,10 +1002,16 @@ pub fn card_name(dev: &Path, idx: u32, vendor_hex: &str, fallback_brand: &str) -
 #[cfg(test)]
 pub mod testing {
     use std::fs;
-    use std::path::{Path, PathBuf};
+    use std::path::{
+        Path,
+        PathBuf,
+    };
     use std::sync::Mutex;
     use std::sync::MutexGuard;
-    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::atomic::{
+        AtomicU32,
+        Ordering,
+    };
 
     /// A scratch directory for one test, wiped when the guard drops.
     ///

@@ -4,19 +4,36 @@
 //! to an adapter LUID, so it matches DXGI's adapters exactly.
 
 use super::kmt::luid_of_interface;
-use super::parse::{multi_sz, pcie_gen};
+use super::parse::{
+    multi_sz,
+    pcie_gen,
+};
 use crate::backend::pcie_lanes;
 use windows::Win32::Devices::DeviceAndDriverInstallation::{
-    CM_GET_DEVICE_INTERFACE_LIST_PRESENT, CM_Get_DevNode_PropertyW,
-    CM_Get_Device_Interface_List_SizeW, CM_Get_Device_Interface_ListW,
-    CM_Get_Device_Interface_PropertyW, CM_LOCATE_DEVNODE_NORMAL, CM_Locate_DevNodeW,
-    CR_BUFFER_SMALL, CR_SUCCESS,
+    CM_GET_DEVICE_INTERFACE_LIST_PRESENT,
+    CM_Get_DevNode_PropertyW,
+    CM_Get_Device_Interface_List_SizeW,
+    CM_Get_Device_Interface_ListW,
+    CM_Get_Device_Interface_PropertyW,
+    CM_LOCATE_DEVNODE_NORMAL,
+    CM_Locate_DevNodeW,
+    CR_BUFFER_SMALL,
+    CR_SUCCESS,
 };
 use windows::Win32::Devices::Properties::{
-    DEVPKEY_Device_InstanceId, DEVPROP_TYPE_STRING, DEVPROP_TYPE_UINT32, DEVPROPTYPE,
+    DEVPKEY_Device_InstanceId,
+    DEVPROP_TYPE_STRING,
+    DEVPROP_TYPE_UINT32,
+    DEVPROPTYPE,
 };
-use windows::Win32::Foundation::{DEVPROPKEY, LUID};
-use windows::core::{GUID, PCWSTR};
+use windows::Win32::Foundation::{
+    DEVPROPKEY,
+    LUID,
+};
+use windows::core::{
+    GUID,
+    PCWSTR,
+};
 
 /// `GUID_DISPLAY_DEVICE_ARRIVAL` (`ntddvdeo.h`): the interface class whose
 /// paths `D3DKMTOpenAdapterFromDeviceName` accepts. The older

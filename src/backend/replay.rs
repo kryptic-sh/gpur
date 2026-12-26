@@ -3,8 +3,15 @@
 //! frame holds forever — a replay must never trip the failure-re-detect
 //! path or swap itself for a live backend mid-session.
 
-use super::{GpuBackend, GpuProcess, GpuSnapshot};
-use anyhow::{Context, Result};
+use super::{
+    GpuBackend,
+    GpuProcess,
+    GpuSnapshot,
+};
+use anyhow::{
+    Context,
+    Result,
+};
 use std::io::BufRead;
 use std::path::Path;
 

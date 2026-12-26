@@ -2,13 +2,26 @@
 //! temperature, fan, clock and voltage readings Task Manager shows. It is
 //! vendor-neutral, so it gets whatever the display driver publishes.
 
-use super::parse::{AdapterPerf, NodePerf};
+use super::parse::{
+    AdapterPerf,
+    NodePerf,
+};
 use windows::Wdk::Graphics::Direct3D::{
-    D3DKMT_ADAPTER_PERFDATA, D3DKMT_ADAPTER_PERFDATACAPS, D3DKMT_CLOSEADAPTER,
-    D3DKMT_NODE_PERFDATA, D3DKMT_OPENADAPTERFROMDEVICENAME, D3DKMT_OPENADAPTERFROMLUID,
-    D3DKMT_QUERYADAPTERINFO, D3DKMTCloseAdapter, D3DKMTOpenAdapterFromDeviceName,
-    D3DKMTOpenAdapterFromLuid, D3DKMTQueryAdapterInfo, KMTQAITYPE_ADAPTERPERFDATA,
-    KMTQAITYPE_ADAPTERPERFDATA_CAPS, KMTQAITYPE_NODEPERFDATA, KMTQUERYADAPTERINFOTYPE,
+    D3DKMT_ADAPTER_PERFDATA,
+    D3DKMT_ADAPTER_PERFDATACAPS,
+    D3DKMT_CLOSEADAPTER,
+    D3DKMT_NODE_PERFDATA,
+    D3DKMT_OPENADAPTERFROMDEVICENAME,
+    D3DKMT_OPENADAPTERFROMLUID,
+    D3DKMT_QUERYADAPTERINFO,
+    D3DKMTCloseAdapter,
+    D3DKMTOpenAdapterFromDeviceName,
+    D3DKMTOpenAdapterFromLuid,
+    D3DKMTQueryAdapterInfo,
+    KMTQAITYPE_ADAPTERPERFDATA,
+    KMTQAITYPE_ADAPTERPERFDATA_CAPS,
+    KMTQAITYPE_NODEPERFDATA,
+    KMTQUERYADAPTERINFOTYPE,
 };
 use windows::Win32::Foundation::LUID;
 use windows::core::PCWSTR;

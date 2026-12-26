@@ -1,13 +1,35 @@
-use crate::app::{App, GraphStyle, SessionStats};
+use crate::app::{
+    App,
+    GraphStyle,
+    SessionStats,
+};
 use crate::backend::GpuSnapshot;
 use crate::theme::UiTheme;
 use capr::Glyphs;
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::{Color, Style};
-use ratatui::text::{Line, Span};
+use ratatui::layout::{
+    Constraint,
+    Layout,
+    Rect,
+};
+use ratatui::style::{
+    Color,
+    Style,
+};
+use ratatui::text::{
+    Line,
+    Span,
+};
 use ratatui::widgets::{
-    Block, BorderType, Cell, Paragraph, Row, Scrollbar, ScrollbarOrientation, ScrollbarState, Table,
+    Block,
+    BorderType,
+    Cell,
+    Paragraph,
+    Row,
+    Scrollbar,
+    ScrollbarOrientation,
+    ScrollbarState,
+    Table,
 };
 
 /// Minimum rows for an unfolded GPU card (borders + meters + info + waveform).

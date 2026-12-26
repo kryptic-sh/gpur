@@ -3,17 +3,36 @@
 //! a sysfs read of any nouveau-driven card so an open-driver GPU is still
 //! listed rather than dropped off the rig.
 
-use super::{GpuBackend, GpuProcess, GpuSnapshot, ProcKind};
+use super::{
+    GpuBackend,
+    GpuProcess,
+    GpuSnapshot,
+    ProcKind,
+};
 use anyhow::Result;
 use nvml_wrapper::bitmasks::device::ThrottleReasons;
 use nvml_wrapper::enum_wrappers::device::{
-    Clock, PcieUtilCounter, PerformanceState, TemperatureSensor, TemperatureThreshold,
+    Clock,
+    PcieUtilCounter,
+    PerformanceState,
+    TemperatureSensor,
+    TemperatureThreshold,
 };
-use nvml_wrapper::enums::device::{BusType, SampleValue, UsedGpuMemory};
-use nvml_wrapper::struct_wrappers::device::{ProcessInfo, ProcessUtilizationSample};
+use nvml_wrapper::enums::device::{
+    BusType,
+    SampleValue,
+    UsedGpuMemory,
+};
+use nvml_wrapper::struct_wrappers::device::{
+    ProcessInfo,
+    ProcessUtilizationSample,
+};
 use nvml_wrapper::structs::device::FieldId;
 use nvml_wrapper::sys_exports::field_id::NVML_FI_DEV_MEMORY_TEMP;
-use nvml_wrapper::{Device, Nvml};
+use nvml_wrapper::{
+    Device,
+    Nvml,
+};
 use std::collections::HashMap;
 
 /// One probe-cached slot, with the probe-query-refused fallback: the probe
@@ -353,10 +372,23 @@ impl GpuBackend for MergedNvidiaBackend {
 #[cfg(target_os = "linux")]
 mod nouveau {
     use crate::backend::linux::{
-        self, card_name, cards_with_driver, driver_line_for, fan_pct, hwmon_power_limit_w,
-        hwmon_temp_c, hwmon_u64, pci_device_id, pcie_current_link, pcie_max_link, pdev_of,
+        self,
+        card_name,
+        cards_with_driver,
+        driver_line_for,
+        fan_pct,
+        hwmon_power_limit_w,
+        hwmon_temp_c,
+        hwmon_u64,
+        pci_device_id,
+        pcie_current_link,
+        pcie_max_link,
+        pdev_of,
     };
-    use crate::backend::{GpuBackend, GpuSnapshot};
+    use crate::backend::{
+        GpuBackend,
+        GpuSnapshot,
+    };
     use anyhow::Result;
     use std::path::PathBuf;
 

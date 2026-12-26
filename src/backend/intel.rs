@@ -30,15 +30,41 @@ pub(crate) fn claimed_ids(drm: &str) -> Vec<String> {
 
 #[cfg(target_os = "linux")]
 mod linux_impl {
-    use super::host::{self, HostSensors, RaplDomain};
-    use crate::backend::linux::{
-        self, ClientSample, FdClient, ProcSnapshot, SweepCursor, SweepDevice, card_name,
-        cards_with_driver, hwmon_power_limit_w, hwmon_temp_c, pdev_of, read_u64,
+    use super::host::{
+        self,
+        HostSensors,
+        RaplDomain,
     };
-    use crate::backend::{GpuBackend, GpuProcess, GpuSnapshot, clamp_pct, join_throttle};
+    use crate::backend::linux::{
+        self,
+        ClientSample,
+        FdClient,
+        ProcSnapshot,
+        SweepCursor,
+        SweepDevice,
+        card_name,
+        cards_with_driver,
+        hwmon_power_limit_w,
+        hwmon_temp_c,
+        pdev_of,
+        read_u64,
+    };
+    use crate::backend::{
+        GpuBackend,
+        GpuProcess,
+        GpuSnapshot,
+        clamp_pct,
+        join_throttle,
+    };
     use anyhow::Result;
-    use std::collections::{HashMap, HashSet};
-    use std::path::{Path, PathBuf};
+    use std::collections::{
+        HashMap,
+        HashSet,
+    };
+    use std::path::{
+        Path,
+        PathBuf,
+    };
     use std::time::Instant;
 
     const INTEL_VENDOR: &str = "0x8086";
@@ -609,7 +635,12 @@ mod linux_impl {
     #[cfg(test)]
     mod tests {
         use super::*;
-        use crate::backend::linux::{ProcScanner, SweepCursor, parse_fdinfo, testing};
+        use crate::backend::linux::{
+            ProcScanner,
+            SweepCursor,
+            parse_fdinfo,
+            testing,
+        };
         use std::fs;
         use std::sync::Arc;
         use std::time::Duration;
@@ -1188,7 +1219,10 @@ drm-resident-gtt:\t1024 KiB
         use crate::backend::linux::hwmon_u64;
         use crate::backend::linux::testing;
         use std::fs;
-        use std::time::{Duration, Instant};
+        use std::time::{
+            Duration,
+            Instant,
+        };
 
         /// This machine's Intel backend, or `None` with a note saying why the
         /// caller is about to do nothing.

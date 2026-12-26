@@ -19,7 +19,10 @@ pub fn probe() -> Option<Box<dyn GpuBackend>> {
 /// is unreachable to CI on Linux.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod parse {
-    use crate::backend::{GpuSnapshot, clamp_pct};
+    use crate::backend::{
+        GpuSnapshot,
+        clamp_pct,
+    };
 
     /// One accelerator's registry properties, lifted out of CoreFoundation so
     /// the shaping below is plain Rust. `None` means "property absent", which
@@ -168,19 +171,38 @@ mod parse {
 
 #[cfg(target_os = "macos")]
 mod macos {
-    use super::parse::{RawAccel, driver_line, le_int, snapshot};
-    use crate::backend::{GpuBackend, GpuSnapshot};
+    use super::parse::{
+        RawAccel,
+        driver_line,
+        le_int,
+        snapshot,
+    };
+    use crate::backend::{
+        GpuBackend,
+        GpuSnapshot,
+    };
     use anyhow::Result;
-    use core_foundation::base::{CFType, TCFType, kCFAllocatorDefault};
+    use core_foundation::base::{
+        CFType,
+        TCFType,
+        kCFAllocatorDefault,
+    };
     use core_foundation::data::CFData;
     use core_foundation::dictionary::{
-        CFDictionary, CFDictionaryGetValueIfPresent, CFDictionaryRef, CFMutableDictionaryRef,
+        CFDictionary,
+        CFDictionaryGetValueIfPresent,
+        CFDictionaryRef,
+        CFMutableDictionaryRef,
     };
     use core_foundation::number::CFNumber;
     use core_foundation::string::CFString;
     use io_kit_sys::{
-        IOIteratorNext, IOObjectRelease, IORegistryEntryCreateCFProperties,
-        IORegistryEntryGetRegistryEntryID, IOServiceGetMatchingServices, IOServiceMatching,
+        IOIteratorNext,
+        IOObjectRelease,
+        IORegistryEntryCreateCFProperties,
+        IORegistryEntryGetRegistryEntryID,
+        IOServiceGetMatchingServices,
+        IOServiceMatching,
         kIOMasterPortDefault,
     };
     use std::ffi::c_void;

@@ -1,8 +1,15 @@
 //! Maps an hjkl-theme `Theme` onto the handful of styles gpur draws with.
 
 use anyhow::Context;
-use hjkl_theme::{Color, Theme};
-use ratatui::style::{Color as RColor, Modifier, Style};
+use hjkl_theme::{
+    Color,
+    Theme,
+};
+use ratatui::style::{
+    Color as RColor,
+    Modifier,
+    Style,
+};
 use std::path::Path;
 
 /// How much color the terminal gets. Truecolor is the native path; the

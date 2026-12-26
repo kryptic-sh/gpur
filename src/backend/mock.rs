@@ -1,6 +1,11 @@
 //! Deterministic fake GPUs for UI development and demos (`--mock`).
 
-use super::{GpuBackend, GpuProcess, GpuSnapshot, ProcKind};
+use super::{
+    GpuBackend,
+    GpuProcess,
+    GpuSnapshot,
+    ProcKind,
+};
 use anyhow::Result;
 
 /// Mock pids start well above anything the kernel hands out (Linux caps

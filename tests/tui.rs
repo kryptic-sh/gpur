@@ -5,8 +5,15 @@ mod mouse;
 mod rendering;
 #[path = "support/terminal.rs"]
 mod terminal;
-use std::time::{Duration, Instant};
-use terminal::{Sandbox, Tui, dim};
+use std::time::{
+    Duration,
+    Instant,
+};
+use terminal::{
+    Sandbox,
+    Tui,
+    dim,
+};
 const COLS: u16 = 120;
 const ROWS: u16 = 36;
 
@@ -519,7 +526,10 @@ fn sigterm_restores_terminal_modes() {
 }
 
 fn own_process_row(screen: &str, pid: &str, user: &str) -> bool {
-    use ratatui::{style::Style, text::Line};
+    use ratatui::{
+        style::Style,
+        text::Line,
+    };
 
     // Match draw_processes' USER column in display columns, not bytes or chars.
     let line = Line::from(user);

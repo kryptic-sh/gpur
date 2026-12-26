@@ -22,14 +22,34 @@ pub(crate) fn claimed_ids(drm: &str) -> Vec<String> {
 #[cfg(target_os = "linux")]
 mod linux_impl {
     use crate::backend::linux::{
-        self, ClientSample, FdClient, ProcSnapshot, SweepCursor, SweepDevice, card_name,
-        cards_with_driver, fan_pct, hwmon_temp_c, hwmon_u64, pdev_of, read_trim, read_u64,
+        self,
+        ClientSample,
+        FdClient,
+        ProcSnapshot,
+        SweepCursor,
+        SweepDevice,
+        card_name,
+        cards_with_driver,
+        fan_pct,
+        hwmon_temp_c,
+        hwmon_u64,
+        pdev_of,
+        read_trim,
+        read_u64,
     };
-    use crate::backend::{GpuBackend, GpuProcess, GpuSnapshot, clamp_pct};
+    use crate::backend::{
+        GpuBackend,
+        GpuProcess,
+        GpuSnapshot,
+        clamp_pct,
+    };
     use anyhow::Result;
     use std::collections::HashMap;
     use std::fs;
-    use std::path::{Path, PathBuf};
+    use std::path::{
+        Path,
+        PathBuf,
+    };
     use std::time::Instant;
 
     const AMD_VENDOR: &str = "0x1002";

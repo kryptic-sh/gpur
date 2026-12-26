@@ -1,10 +1,25 @@
-use crate::backend::{GpuBackend, GpuSnapshot, ProcKind};
+use crate::backend::{
+    GpuBackend,
+    GpuSnapshot,
+    ProcKind,
+};
 use crate::keys::Action;
 use crate::theme::UiTheme;
-use std::collections::{HashMap, HashSet};
-use std::time::{Duration, Instant};
+use std::collections::{
+    HashMap,
+    HashSet,
+};
+use std::time::{
+    Duration,
+    Instant,
+};
 use sysinfo::{
-    MINIMUM_CPU_UPDATE_INTERVAL, Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind,
+    MINIMUM_CPU_UPDATE_INTERVAL,
+    Pid,
+    ProcessRefreshKind,
+    ProcessesToUpdate,
+    System,
+    UpdateKind,
     Users,
 };
 
@@ -1678,7 +1693,10 @@ mod tests {
 
     impl Scratch {
         fn new(tag: &str) -> Self {
-            use std::sync::atomic::{AtomicU32, Ordering};
+            use std::sync::atomic::{
+                AtomicU32,
+                Ordering,
+            };
             static N: AtomicU32 = AtomicU32::new(0);
             let dir = std::env::temp_dir().join(format!(
                 "gpur-app-{tag}-{}-{}",
@@ -2007,7 +2025,10 @@ mod tests {
     #[test]
     fn a_hidden_process_pane_skips_collection_unless_logging() {
         use std::sync::Arc;
-        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::atomic::{
+            AtomicUsize,
+            Ordering,
+        };
 
         struct CountingBackend(Arc<AtomicUsize>);
 

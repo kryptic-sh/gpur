@@ -1,6 +1,9 @@
 //! Keybindings via hjkl-keymap: vim chord notation, trie dispatch.
 
-use hjkl_keymap::{KeyResolve, Keymap};
+use hjkl_keymap::{
+    KeyResolve,
+    Keymap,
+};
 use std::sync::OnceLock;
 use std::time::Instant;
 

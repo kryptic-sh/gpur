@@ -7,19 +7,39 @@ mod splash;
 mod theme;
 mod ui;
 
-use anyhow::{Context, Result};
-use app::{App, Focus, InputMode};
+use anyhow::{
+    Context,
+    Result,
+};
+use app::{
+    App,
+    Focus,
+    InputMode,
+};
 use clap::Parser;
 use cli::Cli;
 use config::GpurConfig;
 use crossterm::event::{
-    self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEventKind, KeyModifiers,
-    MouseButton, MouseEventKind,
+    self,
+    DisableMouseCapture,
+    EnableMouseCapture,
+    Event,
+    KeyCode,
+    KeyEventKind,
+    KeyModifiers,
+    MouseButton,
+    MouseEventKind,
 };
 use keys::Action;
 use ratatui::layout::Position;
-use std::io::{IsTerminal, stdout};
-use std::time::{Duration, Instant};
+use std::io::{
+    IsTerminal,
+    stdout,
+};
+use std::time::{
+    Duration,
+    Instant,
+};
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
@@ -259,7 +279,11 @@ fn restore_extras() {
 /// a key event under raw mode, so SIGINT here means an outside `kill -INT`.)
 #[cfg(unix)]
 fn install_signal_teardown() {
-    use signal_hook::consts::signal::{SIGHUP, SIGINT, SIGTERM};
+    use signal_hook::consts::signal::{
+        SIGHUP,
+        SIGINT,
+        SIGTERM,
+    };
     use signal_hook::iterator::Signals;
     let Ok(mut signals) = Signals::new([SIGTERM, SIGHUP, SIGINT]) else {
         return;
@@ -628,7 +652,10 @@ mod tests {
     /// where it came from.
     #[test]
     fn glyph_mode_precedence_and_bad_values() {
-        use capr::{GlyphMode, Glyphs};
+        use capr::{
+            GlyphMode,
+            Glyphs,
+        };
         let env = [("GPUR_GLYPH_MODE", "ascii"), ("LANG", "C.UTF-8")];
         let r = |cli, config, vars: &[(&str, &str)]| resolve_glyphs(cli, config, env_of(vars));
         assert_eq!(

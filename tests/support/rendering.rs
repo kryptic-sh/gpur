@@ -425,7 +425,11 @@ fn without_colorterm_the_app_quantizes_to_the_256_colour_palette() {
 
 #[test]
 fn windows_terminal_colour_detection_preserves_explicit_preferences() {
-    use vt1k::Color::{Default, Idx, Rgb};
+    use vt1k::Color::{
+        Default,
+        Idx,
+        Rgb,
+    };
 
     let wt = Some("gpur-test-windows-terminal");
     for (term, colorterm, no_color, session, expected) in [

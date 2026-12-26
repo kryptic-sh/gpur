@@ -9,7 +9,12 @@
 //! The stub never signals anything itself; the kill path does, and only after
 //! the same guards as any live backend.
 
-use super::{GpuBackend, GpuProcess, GpuSnapshot, ProcKind};
+use super::{
+    GpuBackend,
+    GpuProcess,
+    GpuSnapshot,
+    ProcKind,
+};
 use anyhow::Result;
 
 pub struct StubBackend {

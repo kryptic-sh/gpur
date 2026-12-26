@@ -1,10 +1,22 @@
 //! Startup splash: hjkl-splash animation over the gpur figlet art.
 
 use crate::theme::UiTheme;
-use hjkl_splash::{CellKind, Layout, Rgb, Splash, default_trail_color};
+use hjkl_splash::{
+    CellKind,
+    Layout,
+    Rgb,
+    Splash,
+    default_trail_color,
+};
 use ratatui::Frame;
-use ratatui::layout::{Alignment, Rect};
-use ratatui::style::{Modifier, Style};
+use ratatui::layout::{
+    Alignment,
+    Rect,
+};
+use ratatui::style::{
+    Modifier,
+    Style,
+};
 use ratatui::widgets::Paragraph;
 
 pub const ART: &str = include_str!("art.txt");

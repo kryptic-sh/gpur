@@ -1,22 +1,51 @@
 use super::adlx::Adlx;
 use super::kmt::KmtAdapter;
 use super::parse::{
-    is_integrated, luid_prefix, pid_prefix, proc_mem_bytes, retain_unclaimed, telemetry,
+    is_integrated,
+    luid_prefix,
+    pid_prefix,
+    proc_mem_bytes,
+    retain_unclaimed,
+    telemetry,
 };
-use super::pcie::{self, PcieNode};
-use super::pdh::{collect, read_array};
-use crate::backend::{GpuBackend, GpuProcess, GpuSnapshot, ProcKind, clamp_pct};
-use anyhow::{Context, Result};
+use super::pcie::{
+    self,
+    PcieNode,
+};
+use super::pdh::{
+    collect,
+    read_array,
+};
+use crate::backend::{
+    GpuBackend,
+    GpuProcess,
+    GpuSnapshot,
+    ProcKind,
+    clamp_pct,
+};
+use anyhow::{
+    Context,
+    Result,
+};
 use std::collections::HashMap;
 use std::hash::Hash;
 use windows::Win32::Foundation::LUID;
 use windows::Win32::Graphics::Dxgi::{
-    CreateDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, IDXGIFactory1,
+    CreateDXGIFactory1,
+    DXGI_ADAPTER_FLAG_SOFTWARE,
+    IDXGIFactory1,
 };
 use windows::Win32::System::Performance::{
-    PDH_HCOUNTER, PDH_HQUERY, PdhAddEnglishCounterW, PdhCloseQuery, PdhOpenQueryW,
+    PDH_HCOUNTER,
+    PDH_HQUERY,
+    PdhAddEnglishCounterW,
+    PdhCloseQuery,
+    PdhOpenQueryW,
 };
-use windows::core::{PCWSTR, w};
+use windows::core::{
+    PCWSTR,
+    w,
+};
 
 const MICROSOFT_BASIC_RENDER: u32 = 0x1414;
 const AMD: u32 = 0x1002;
