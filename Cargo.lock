@@ -691,7 +691,7 @@ dependencies = [
  "core-foundation",
  "crossterm",
  "hjkl-config",
- "hjkl-keymap",
+ "hjkl-keymap 0.40.0",
  "hjkl-keymap-tui",
  "hjkl-kitty",
  "hjkl-splash",
@@ -768,13 +768,23 @@ dependencies = [
 ]
 
 [[package]]
-name = "hjkl-keymap-tui"
-version = "0.40.0"
+name = "hjkl-keymap"
+version = "0.46.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "983f4efb48e3e475b76b198870fdce56b8795bf31b9a3f3469da9bfaffc4d65a"
+checksum = "fa8c8c9d8930bc1db14c3990bafda3f55a2d074eafe6a3316c9bbdb36841dadb"
 dependencies = [
- "crossterm",
- "hjkl-keymap",
+ "bitflags 2.13.2",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "hjkl-keymap-tui"
+version = "0.46.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0e8f61f70e7062aef373fa587eb91ff2d7e7eafd4eebe243ae78edf47f1d296c"
+dependencies = [
+ "hjkl-keymap 0.46.0",
+ "ttyr",
 ]
 
 [[package]]
@@ -2144,6 +2154,18 @@ name = "toml_writer"
 version = "1.2.0+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
+
+[[package]]
+name = "ttyr"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e05daa0a7ec067418ae8d5b276b7207886f486b3fef54a9a43fc7d5757ae71db"
+dependencies = [
+ "bitflags 2.13.2",
+ "rustix",
+ "signal-hook 0.4.6",
+ "windows-sys 0.61.2",
+]
 
 [[package]]
 name = "typenum"
