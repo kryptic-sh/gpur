@@ -1,4 +1,4 @@
-# 05 Refactor
+# Refactor
 
 ## Status
 
@@ -362,8 +362,8 @@ images. CI cannot prove live readings on any vendor.
 
 ## Order against other plans and open branches
 
-- [Plan 04](04-windows-intel-sensors.md) adds to `windows/`. It waits for
-  hardware. Slices 1 to 13 go before it, as AGENTS.md asks.
+- The [Windows Intel sensors](windows-intel-sensors.md) plan adds to `windows/`.
+  It waits for hardware. Slices 1 to 13 go before it, as AGENTS.md asks.
 - The open branches are Dependabot's. All but one touch only `Cargo.toml` and
   `Cargo.lock`; the other touches `ci.yml`. The
   [major versions waiting](../backlog/major-versions-waiting.md) (`windows`,

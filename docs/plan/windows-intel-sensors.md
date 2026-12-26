@@ -1,4 +1,4 @@
-# 04 Windows Intel sensors
+# Windows Intel sensors
 
 Intel Arc and iGPU sensors through the Intel Graphics Control Library (IGCL,
 `ControlLib.dll`, installed with the Intel driver). `ctlEnumerateDevices` finds
@@ -17,5 +17,6 @@ IGCL reports), hand-written bindings with layout assertions, and a live test
 gated on `GPUR_REQUIRE_INTEL_WINDOWS`.
 
 **Unverifiable on the development machine**, which has no Intel GPU. Do not
-start it without hardware to run the live test on. Phases 01 and 02 already give
-Intel cards temperature, clocks and PCIe link wherever the driver reports them.
+start it without hardware to run the live test on. The
+`windows-kernel-telemetry` and `windows-pcie-link` plans already give Intel
+cards temperature, clocks and PCIe link wherever the driver reports them.

@@ -8,4 +8,4 @@ the dev-dependency `vt1k` 0.1 to 0.2. None was attempted; each is its own change
 with its own CI run. Dependabot holds open pull requests for them, and for
 `setup-rust-toolchain` 1 to 2.
 
-[The refactor plan](../plan/05-refactor.md) says when to take them.
+[The refactor plan](../plan/refactor.md) says when to take them.
