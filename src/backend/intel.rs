@@ -408,7 +408,7 @@ mod linux_impl {
                 (wrapped as f64 / 1e6 / secs <= MAX_WRAP_W).then_some(wrapped)?
             }
         };
-        (secs > 0.0).then(|| delta as f64 / 1e6 / secs)
+        (secs > 0.0).then_some(delta as f64 / 1e6 / secs)
     }
 
     /// A per-device sum from the fdinfo sweep, but only where the sweep was in

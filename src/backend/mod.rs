@@ -105,7 +105,7 @@ impl MemReadout {
     /// `Option`s in [`GpuSnapshot`], so this refuses to invent one.
     pub fn pct(&self) -> Option<f64> {
         let (used, total) = (self.used?, self.total?);
-        (total > 0).then(|| used as f64 / total as f64 * 100.0)
+        (total > 0).then_some(used as f64 / total as f64 * 100.0)
     }
 }
 

@@ -75,7 +75,7 @@ impl GpuBackend for MockBackend {
                     // The demo has to carry that shape — it is what every
                     // iGPU, APU and Apple Silicon card looks like, and a
                     // fleet of identical dGPUs never exercises its rendering.
-                    vram_used_bytes: (i > 0).then(|| (total as f64 * vram / 100.0) as u64),
+                    vram_used_bytes: (i > 0).then_some((total as f64 * vram / 100.0) as u64),
                     vram_total_bytes: (i > 0).then_some(total),
                     temperature_c: Some(45.0 + util * 0.4),
                     temp_is_package: false,
